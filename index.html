@@ -763,11 +763,11 @@
             y: 4.5,
             angle: 0,
             speed: 0,
-            maxSpeed: 0.092,
-            maxReverse: -0.045,
-            accel: 0.0042,
-            friction: 0.93,
-            turnSpeed: 0.056,
+            maxSpeed: 0.062,
+            maxReverse: -0.034,
+            accel: 0.0028,
+            friction: 0.92,
+            turnSpeed: 0.044,
             radius: 0.34
         };
 
@@ -807,22 +807,22 @@
             });
         }
 
-        function updateSpray() {
+        function updateSpray(dtScale) {
             for (let i = sprayParticles.length - 1; i >= 0; i--) {
                 const p = sprayParticles[i];
-                p.x += p.vx;
-                p.y += p.vy;
-                p.z += p.vz;
-                p.vz -= 0.0038;
+                p.x += p.vx * dtScale;
+                p.y += p.vy * dtScale;
+                p.z += p.vz * dtScale;
+                p.vz -= 0.0038 * dtScale;
                 if (p.z < 0) p.z = 0;
-                p.life -= 0.035;
+                p.life -= 0.035 * dtScale;
                 if (p.life <= 0) {
                     sprayParticles.splice(i, 1);
                 }
             }
         }
 
-        function updatePlow() {
+        function updatePlow(dtScale) {
             isActivelyPlowing = false;
             if (!hasStarted || isGameOver || isLevelComplete) {
                 engineAudio.update(0, false, true);
@@ -840,22 +840,22 @@
             }
 
             if (up) {
-                plow.speed = Math.min(plow.maxSpeed, plow.speed + plow.accel);
+                plow.speed = Math.min(plow.maxSpeed, plow.speed + plow.accel * dtScale);
             } else if (down) {
-                plow.speed = Math.max(plow.maxReverse, plow.speed - plow.accel);
+                plow.speed = Math.max(plow.maxReverse, plow.speed - plow.accel * dtScale);
             } else {
-                plow.speed *= plow.friction;
-                if (Math.abs(plow.speed) < 0.0008) plow.speed = 0;
+                plow.speed *= Math.pow(plow.friction, dtScale);
+                if (Math.abs(plow.speed) < 0.0006) plow.speed = 0;
             }
 
             // Allow smooth steering when moving (or gentle pivot when turning)
-            const steerDir = plow.speed < -0.005 ? -1 : 1;
-            const turnRate = Math.abs(plow.speed) > 0.005 ? plow.turnSpeed : plow.turnSpeed * 0.55;
+            const steerDir = plow.speed < -0.004 ? -1 : 1;
+            const turnRate = (Math.abs(plow.speed) > 0.004 ? plow.turnSpeed : plow.turnSpeed * 0.55) * dtScale;
             if (left) plow.angle -= turnRate * steerDir;
             if (right) plow.angle += turnRate * steerDir;
 
-            const vx = Math.cos(plow.angle) * plow.speed;
-            const vy = Math.sin(plow.angle) * plow.speed;
+            const vx = Math.cos(plow.angle) * plow.speed * dtScale;
+            const vy = Math.sin(plow.angle) * plow.speed * dtScale;
 
             // Smooth wall-sliding collision resolution
             if (canPlowOccupy(plow.x + vx, plow.y + vy)) {
@@ -863,16 +863,16 @@
                 plow.y += vy;
             } else if (canPlowOccupy(plow.x + vx, plow.y)) {
                 plow.x += vx;
-                plow.speed *= 0.85;
+                plow.speed *= Math.pow(0.85, dtScale);
             } else if (canPlowOccupy(plow.x, plow.y + vy)) {
                 plow.y += vy;
-                plow.speed *= 0.85;
+                plow.speed *= Math.pow(0.85, dtScale);
             } else {
-                plow.speed *= 0.4;
+                plow.speed *= Math.pow(0.4, dtScale);
             }
 
             // Clear snow under front blade & truck body
-            if (Math.abs(plow.speed) > 0.004) {
+            if (Math.abs(plow.speed) > 0.003) {
                 const cosA = Math.cos(plow.angle);
                 const sinA = Math.sin(plow.angle);
                 const bladeCenterX = plow.x + cosA * 0.42;
@@ -893,7 +893,7 @@
                     const ty = Math.round(py);
                     if (isRoadTile(tx, ty) && roadSnow[tx][ty] > 0) {
                         const prev = roadSnow[tx][ty];
-                        roadSnow[tx][ty] = Math.max(0, prev - 0.45);
+                        roadSnow[tx][ty] = Math.max(0, prev - 0.45 * dtScale);
                         if (roadSnow[tx][ty] < 0.05) roadSnow[tx][ty] = 0;
                         if (prev > roadSnow[tx][ty]) {
                             snowClearedThisFrame = true;
@@ -969,7 +969,7 @@
             });
         }
 
-        function updateAnimals() {
+        function updateAnimals(dtScale) {
             if (!hasStarted || isGameOver || isLevelComplete) return;
 
             for (let i = 0; i < animals.length; i++) {
@@ -1007,10 +1007,10 @@
                     }
                 } else {
                     if (a.pauseTimer > 0) {
-                        a.pauseTimer--;
+                        a.pauseTimer = Math.max(0, a.pauseTimer - dtScale);
                         continue;
                     }
-                    a.decisionTimer--;
+                    a.decisionTimer -= dtScale;
                     if (a.decisionTimer <= 0) {
                         a.decisionTimer = 60 + Math.floor(Math.random() * 110);
                         if (Math.random() < 0.25) {
@@ -1026,7 +1026,7 @@
                     }
                 }
 
-                const stepSpeed = fleeMode ? a.speed * 1.35 : a.speed;
+                const stepSpeed = (fleeMode ? a.speed * 1.35 : a.speed) * dtScale;
                 const nextX = a.x + a.dx * stepSpeed;
                 const nextY = a.y + a.dy * stepSpeed;
 
@@ -1039,7 +1039,7 @@
                 if (isAnimalWalkable(nextX, nextY)) {
                     a.x = nextX;
                     a.y = nextY;
-                    a.walkPhase += fleeMode ? 0.28 : 0.18;
+                    a.walkPhase += (fleeMode ? 0.28 : 0.18) * dtScale;
                 } else {
                     // Turn around or pick another walkable road direction
                     const valid = CARDINAL_DIRS.filter(d => isAnimalWalkable(a.x + d.dx * 0.45, a.y + d.dy * 0.45));
@@ -1139,14 +1139,13 @@
                 Math.hypot(plow.x - rearX,  plow.y - rearY)  < hitDist
             );
         }
-
-        function updateSchoolBus() {
+        function updateSchoolBus(dtScale) {
             if (!hasStarted || isGameOver || isLevelComplete || !schoolBus) return;
 
             for (let i = 0; i < busStops.length; i++) {
                 const st = busStops[i];
                 if (st.cooldown > 0) {
-                    st.cooldown--;
+                    st.cooldown = Math.max(0, st.cooldown - dtScale);
                     if (st.cooldown === 0 && Math.hypot(schoolBus.x - st.busX, schoolBus.y - st.busY) > 4.0) {
                         st.children.forEach(ch => {
                             ch.x = ch.homeX;
@@ -1158,7 +1157,7 @@
             }
 
             if (schoolBus.stopTimer > 0) {
-                schoolBus.stopTimer--;
+                schoolBus.stopTimer = Math.max(0, schoolBus.stopTimer - dtScale);
                 const stop = schoolBus.activeStop;
                 if (stop) {
                     let allBoarded = true;
@@ -1170,9 +1169,9 @@
                             if (dist < 0.22) {
                                 ch.state = 'boarded';
                             } else {
-                                ch.x += (dx / dist) * 0.018;
-                                ch.y += (dy / dist) * 0.018;
-                                ch.walkPhase += 0.22;
+                                ch.x += (dx / dist) * 0.018 * dtScale;
+                                ch.y += (dy / dist) * 0.018 * dtScale;
+                                ch.walkPhase += 0.22 * dtScale;
                                 allBoarded = false;
                             }
                         } else if (ch.state === 'waiting') {
@@ -1192,8 +1191,9 @@
                 const dx = target.x - schoolBus.x;
                 const dy = target.y - schoolBus.y;
                 const dist = Math.hypot(dx, dy);
+                const step = schoolBus.speed * dtScale;
 
-                if (dist <= schoolBus.speed) {
+                if (dist <= step) {
                     schoolBus.x = target.x;
                     schoolBus.y = target.y;
                     schoolBus.waypointIdx = (schoolBus.waypointIdx + 1) % SCHOOL_BUS_ROUTE.length;
@@ -1202,10 +1202,10 @@
                     let diff = desiredAngle - schoolBus.angle;
                     while (diff > Math.PI) diff -= Math.PI * 2;
                     while (diff < -Math.PI) diff += Math.PI * 2;
-                    schoolBus.angle += diff * 0.16;
+                    schoolBus.angle += diff * (1 - Math.pow(1 - 0.16, dtScale));
 
-                    schoolBus.x += (dx / dist) * schoolBus.speed;
-                    schoolBus.y += (dy / dist) * schoolBus.speed;
+                    schoolBus.x += (dx / dist) * step;
+                    schoolBus.y += (dy / dist) * step;
                 }
 
                 for (let i = 0; i < busStops.length; i++) {
@@ -2045,13 +2045,13 @@
             }
         }
 
-        function updateSnow() {
+        function updateSnow(dtScale) {
             const w = window.innerWidth;
             const h = window.innerHeight;
             for (let i = 0; i < snowflakes.length; i++) {
                 const f = snowflakes[i];
-                f.x += f.vx;
-                f.y += f.vy;
+                f.x += f.vx * dtScale;
+                f.y += f.vy * dtScale;
                 if (f.y > h + 5) {
                     f.y = -5;
                     f.x = Math.random() * w;
@@ -2285,6 +2285,8 @@
             if (!lastFrameTime) lastFrameTime = timestamp;
             const dt = Math.min(0.1, (timestamp - lastFrameTime) / 1000);
             lastFrameTime = timestamp;
+            // Normalize movement to 60 FPS so speed is identical on 60Hz, 120Hz, 144Hz, etc.
+            const dtScale = dt * 60;
 
             if (hasStarted && timerStarted && !isGameOver && !isLevelComplete) {
                 timeRemaining -= dt;
@@ -2297,12 +2299,12 @@
                 }
             }
 
-            updatePlow();
+            updatePlow(dtScale);
             updateCamera();
-            updateAnimals();
-            updateSchoolBus();
-            updateSpray();
-            updateSnow();
+            updateAnimals(dtScale);
+            updateSchoolBus(dtScale);
+            updateSpray(dtScale);
+            updateSnow(dtScale);
             render();
 
             requestAnimationFrame(animate);
