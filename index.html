@@ -1,0 +1,2412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Isometric Snow Plow Game</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background: #0f172a;
+        }
+        .font-game {
+            font-family: 'Fredoka', 'Inter', sans-serif;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .game-btn {
+            background: linear-gradient(180deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.96));
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            box-shadow: 0 6px 16px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+        }
+        .game-btn:hover {
+            border-color: rgba(125, 211, 252, 0.6);
+            transform: translateY(-1px);
+        }
+        .game-btn:active {
+            transform: translateY(1px) scale(0.97);
+        }
+        .dpad-btn {
+            background: rgba(15, 23, 42, 0.78);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(6px);
+        }
+        .dpad-btn:active, .dpad-btn.active {
+            background: rgba(56, 189, 248, 0.45);
+            border-color: rgba(125, 211, 252, 0.9);
+            transform: scale(0.94);
+        }
+        @keyframes pulseUrgent {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.06); }
+        }
+        .timer-urgent {
+            animation: pulseUrgent 0.7s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- Main Fullscreen Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD Bar -->
+    <div class="pointer-events-none fixed top-0 left-0 right-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-4">
+        <!-- Left: Title & Level -->
+        <div class="pointer-events-auto flex items-center gap-3 rounded-2xl border border-slate-700/60 bg-slate-900/80 px-4 py-2.5 shadow-xl backdrop-blur-md">
+            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/20 text-2xl border border-amber-400/30">
+                🚜
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="font-game text-base sm:text-lg font-bold tracking-wide text-white leading-none">Frosty Plow</h1>
+                    <span id="levelBadge" class="rounded-full bg-sky-500/20 border border-sky-400/40 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-300">Level 1</span>
+                </div>
+                <p class="mt-0.5 text-[11px] text-slate-400 hidden sm:block">WASD / Arrows to drive • Avoid animals &amp; school bus</p>
+            </div>
+        </div>
+
+        <!-- Center: Snow Clearing Progress -->
+        <div class="pointer-events-auto flex flex-col items-center rounded-2xl border border-slate-700/60 bg-slate-900/80 px-4 py-2 shadow-xl backdrop-blur-md min-w-[165px] sm:min-w-[220px]">
+            <div class="flex w-full items-center justify-between text-xs font-semibold">
+                <span class="text-slate-300">❄️ Road Cleared</span>
+                <span id="progressText" class="font-game text-sky-300 text-sm">0%</span>
+            </div>
+            <div class="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-800 border border-slate-700/80">
+                <div id="progressBar" class="h-full w-0 rounded-full bg-gradient-to-r from-sky-400 via-cyan-300 to-emerald-400 transition-all duration-150"></div>
+            </div>
+        </div>
+
+        <!-- Right: Countdown Timer -->
+        <div id="timerBox" class="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-slate-700/60 bg-slate-900/80 px-4 py-2.5 shadow-xl backdrop-blur-md">
+            <span class="text-xl">⏱️</span>
+            <div class="text-right">
+                <div id="timerDisplay" class="font-game text-lg sm:text-xl font-bold tabular-nums leading-none text-white">06:00</div>
+                <div id="timerSubtext" class="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-sky-300">Drive to Start</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Controls Bar -->
+    <div class="pointer-events-none fixed bottom-3 left-0 right-0 z-20 flex justify-center px-3">
+        <div class="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-slate-700/50 bg-slate-900/75 p-2 shadow-2xl backdrop-blur-md">
+            <button id="soundBtn" class="game-btn rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-slate-100">🔊 Sound: On</button>
+            <button id="resetBtn" class="game-btn rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-amber-300">🔄 Restart</button>
+        </div>
+    </div>
+
+    <!-- Mobile Touch D-Pad (Visible on smaller/touch screens) -->
+    <div class="fixed bottom-20 right-4 z-20 grid grid-cols-3 gap-1.5 md:hidden">
+        <div></div>
+        <button data-key="ArrowUp" class="dpad-btn flex h-12 w-12 items-center justify-center rounded-xl text-xl text-white">▲</button>
+        <div></div>
+        <button data-key="ArrowLeft" class="dpad-btn flex h-12 w-12 items-center justify-center rounded-xl text-xl text-white">◀</button>
+        <button data-key="ArrowDown" class="dpad-btn flex h-12 w-12 items-center justify-center rounded-xl text-xl text-white">▼</button>
+        <button data-key="ArrowRight" class="dpad-btn flex h-12 w-12 items-center justify-center rounded-xl text-xl text-white">▶</button>
+    </div>
+
+    <!-- Startup Splash Modal -->
+    <div id="startModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-md">
+        <div class="w-full max-w-lg rounded-3xl border border-sky-400/35 bg-slate-900/95 p-6 sm:p-7 text-center shadow-2xl">
+            <div class="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-500/20 text-4xl border border-amber-400/35 shadow-inner">
+                🚜
+            </div>
+            <h2 class="font-game text-3xl font-bold tracking-wide text-white">Frosty Plow</h2>
+            <p class="mt-1 text-sm text-sky-300 font-medium">Clear the winter streets before time runs out!</p>
+
+            <div class="mt-5 space-y-2.5 rounded-2xl border border-slate-700/70 bg-slate-800/60 p-4 text-left text-xs sm:text-sm text-slate-200">
+                <div class="flex items-start gap-3">
+                    <span class="text-lg leading-none">⌨️</span>
+                    <p><strong class="text-white">Drive:</strong> Use <span class="rounded bg-slate-700 px-1.5 py-0.5 font-semibold text-sky-300">WASD</span> or <span class="rounded bg-slate-700 px-1.5 py-0.5 font-semibold text-sky-300">Arrow Keys</span> (or the touch D-Pad on mobile) to steer your snowplow.</p>
+                </div>
+                <div class="flex items-start gap-3">
+                    <span class="text-lg leading-none">❄️</span>
+                    <p><strong class="text-white">Clear 100%:</strong> Plow every snowy street before the countdown timer reaches <span class="font-semibold text-amber-300">00:00</span> to advance to the next level.</p>
+                </div>
+                <div class="flex items-start gap-3">
+                    <span class="text-lg leading-none">🦌</span>
+                    <p><strong class="text-white">Watch for Hazards:</strong> Avoid wandering <span class="font-semibold text-amber-300">deer &amp; cats</span> as well as the yellow <span class="font-semibold text-yellow-300">school bus</span> picking up kids—crashing means Game Over!</p>
+                </div>
+                <div class="flex items-start gap-3">
+                    <span class="text-lg leading-none">🗺️</span>
+                    <p><strong class="text-white">Mini-Map:</strong> Check the bottom-left map to spot remaining snowy roads and nearby traffic.</p>
+                </div>
+            </div>
+
+            <button id="startGameBtn" class="mt-6 w-full rounded-2xl bg-gradient-to-r from-sky-500 via-cyan-500 to-emerald-500 px-6 py-3.5 font-game text-lg font-bold text-white shadow-lg shadow-sky-900/40 transition hover:brightness-110 active:scale-98">
+                ▶ Start Game
+            </button>
+            <p class="mt-2.5 text-[11px] text-slate-400">Enables engine sound &amp; launches in fullscreen</p>
+        </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="gameOverModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+        <div class="w-full max-w-md rounded-3xl border border-rose-500/40 bg-slate-900/95 p-6 text-center shadow-2xl">
+            <div id="gameOverEmoji" class="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-rose-500/20 text-4xl border border-rose-400/30">🦌</div>
+            <h2 id="gameOverTitle" class="font-game text-2xl font-bold text-rose-400">GAME OVER</h2>
+            <p id="gameOverReason" class="mt-2 text-sm text-slate-300">Watch out for neighborhood wildlife!</p>
+            <button id="restartLevelBtn" class="mt-6 w-full rounded-2xl bg-gradient-to-r from-rose-500 to-amber-500 px-5 py-3 font-game text-base font-bold text-white shadow-lg transition hover:brightness-110 active:scale-98">
+                Restart Level
+            </button>
+        </div>
+    </div>
+
+    <!-- Level Complete Modal -->
+    <div id="levelCompleteModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+        <div class="w-full max-w-md rounded-3xl border border-emerald-500/40 bg-slate-900/95 p-6 text-center shadow-2xl">
+            <div class="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/20 text-4xl border border-emerald-400/30">🏆</div>
+            <h2 class="font-game text-2xl font-bold text-emerald-400">LEVEL COMPLETE!</h2>
+            <p id="levelCompleteStats" class="mt-2 text-sm text-slate-300">Every snowy road is sparkling clean!</p>
+            <button id="nextLevelBtn" class="mt-6 w-full rounded-2xl bg-gradient-to-r from-emerald-500 to-sky-500 px-5 py-3 font-game text-base font-bold text-white shadow-lg transition hover:brightness-110 active:scale-98">
+                Next Level →
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. CANVAS & CORE CONFIGURATION
+        // =========================================================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const GRID_SIZE = 32;
+        const TILE_W = 64;
+        const TILE_H = 32;
+        const SLAB_DEPTH = 10;
+        const CURB_DEPTH = 6;
+        const LEVEL_CLEAR_TARGET = 100;
+
+        // Road coordinates: three two-lane avenues in X and Y
+        const ROAD_COLS = new Set([4, 5, 15, 16, 26, 27]);
+        const ROAD_ROWS = new Set([4, 5, 15, 16, 26, 27]);
+
+        function isRoadTile(x, y) {
+            if (x < 0 || y < 0 || x >= GRID_SIZE || y >= GRID_SIZE) return false;
+            return ROAD_COLS.has(x) || ROAD_ROWS.has(y);
+        }
+
+        function isSidewalkTile(x, y) {
+            if (x < 0 || y < 0 || x >= GRID_SIZE || y >= GRID_SIZE) return false;
+            if (isRoadTile(x, y)) return false;
+            for (let dx = -1; dx <= 1; dx++) {
+                for (let dy = -1; dy <= 1; dy++) {
+                    if (isRoadTile(x + dx, y + dy)) return true;
+                }
+            }
+            return false;
+        }
+
+        // Standard Twilight Theme
+        const THEME = {
+            bgTop: '#0f172a',
+            bgBottom: '#1e293b',
+            grassTop: '#cbd5e1',
+            grassSideL: '#94a3b8',
+            grassSideR: '#64748b',
+            sidewalkTop: '#e2e8f0',
+            sidewalkSideL: '#94a3b8',
+            sidewalkSideR: '#64748b',
+            roadTop: '#334155',
+            roadSnow: '#f1f5f9',
+            slabL: '#475569',
+            slabR: '#1e293b',
+            lampGlow: true,
+            windowGlow: '#fde047'
+        };
+
+        // Camera (Truck stays centered on screen at Close zoom)
+        const ZOOM_FACTOR = 1.55;
+        const camera = {
+            x: 0,
+            y: 0,
+            zoom: ZOOM_FACTOR
+        };
+
+        // Standard Light Falling Snow
+        const SNOW_CONFIG = { count: 110, speed: 1.0 };
+        let snowflakes = [];
+
+        // =========================================================================
+        // 2. WEB AUDIO API ENGINE & SOUND EFFECTS
+        // =========================================================================
+        const engineAudio = {
+            ctx: null,
+            masterGain: null,
+            engineOsc1: null,
+            engineOsc2: null,
+            engineGain: null,
+            engineFilter: null,
+            scrapeGain: null,
+            isInitialized: false,
+            isMuted: false,
+
+            init() {
+                if (this.isInitialized) return;
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    this.ctx = new AudioCtx();
+                    this.masterGain = this.ctx.createGain();
+                    this.masterGain.gain.value = this.isMuted ? 0 : 0.35;
+                    this.masterGain.connect(this.ctx.destination);
+
+                    // Diesel engine oscillators
+                    this.engineFilter = this.ctx.createBiquadFilter();
+                    this.engineFilter.type = 'lowpass';
+                    this.engineFilter.frequency.value = 180;
+
+                    this.engineGain = this.ctx.createGain();
+                    this.engineGain.gain.value = 0.08;
+
+                    this.engineOsc1 = this.ctx.createOscillator();
+                    this.engineOsc1.type = 'sawtooth';
+                    this.engineOsc1.frequency.value = 46;
+
+                    this.engineOsc2 = this.ctx.createOscillator();
+                    this.engineOsc2.type = 'triangle';
+                    this.engineOsc2.frequency.value = 23;
+
+                    this.engineOsc1.connect(this.engineFilter);
+                    this.engineOsc2.connect(this.engineFilter);
+                    this.engineFilter.connect(this.engineGain);
+                    this.engineGain.connect(this.masterGain);
+
+                    this.engineOsc1.start();
+                    this.engineOsc2.start();
+
+                    // Snow-scraping filtered noise
+                    const bufferSize = this.ctx.sampleRate * 1.5;
+                    const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                    const output = noiseBuffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        output[i] = Math.random() * 2 - 1;
+                    }
+                    const whiteNoise = this.ctx.createBufferSource();
+                    whiteNoise.buffer = noiseBuffer;
+                    whiteNoise.loop = true;
+
+                    const scrapeFilter = this.ctx.createBiquadFilter();
+                    scrapeFilter.type = 'bandpass';
+                    scrapeFilter.frequency.value = 950;
+                    scrapeFilter.Q.value = 1.2;
+
+                    this.scrapeGain = this.ctx.createGain();
+                    this.scrapeGain.gain.value = 0;
+
+                    whiteNoise.connect(scrapeFilter);
+                    scrapeFilter.connect(this.scrapeGain);
+                    this.scrapeGain.connect(this.masterGain);
+                    whiteNoise.start();
+
+                    this.isInitialized = true;
+                } catch (e) {
+                    // Fail gracefully if Web Audio is blocked
+                }
+            },
+
+            unlock() {
+                if (!this.isInitialized) this.init();
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            },
+
+            setMuted(muted) {
+                this.isMuted = muted;
+                if (this.masterGain && this.ctx) {
+                    this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.35, this.ctx.currentTime, 0.04);
+                }
+            },
+
+            update(speedRatio, isPlowingSnow, paused) {
+                if (!this.isInitialized || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                if (paused) {
+                    this.engineGain.gain.setTargetAtTime(0.02, now, 0.1);
+                    this.scrapeGain.gain.setTargetAtTime(0, now, 0.05);
+                    return;
+                }
+                const absSpeed = Math.min(1, Math.abs(speedRatio));
+                const baseFreq = 44 + absSpeed * 52;
+                this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.08);
+                this.engineOsc2.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.08);
+                this.engineFilter.frequency.setTargetAtTime(160 + absSpeed * 320, now, 0.08);
+                this.engineGain.gain.setTargetAtTime(0.07 + absSpeed * 0.10, now, 0.08);
+                this.scrapeGain.gain.setTargetAtTime(isPlowingSnow ? 0.16 : 0, now, 0.05);
+            },
+
+            playAnimalHit(type) {
+                this.unlock();
+                if (!this.isInitialized || !this.ctx || this.isMuted) return;
+                const now = this.ctx.currentTime;
+
+                // Soft impact bump
+                const bump = this.ctx.createOscillator();
+                const bumpG = this.ctx.createGain();
+                bump.type = 'sine';
+                bump.frequency.setValueAtTime(140, now);
+                bump.frequency.exponentialRampToValueAtTime(42, now + 0.18);
+                bumpG.gain.setValueAtTime(0.45, now);
+                bumpG.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
+                bump.connect(bumpG);
+                bumpG.connect(this.masterGain);
+                bump.start(now);
+                bump.stop(now + 0.22);
+
+                // Startled animal sound
+                const voice = this.ctx.createOscillator();
+                const voiceG = this.ctx.createGain();
+                if (type === 'cat') {
+                    voice.type = 'triangle';
+                    voice.frequency.setValueAtTime(920, now + 0.03);
+                    voice.frequency.exponentialRampToValueAtTime(1320, now + 0.11);
+                    voice.frequency.exponentialRampToValueAtTime(640, now + 0.28);
+                } else {
+                    voice.type = 'sawtooth';
+                    voice.frequency.setValueAtTime(340, now + 0.03);
+                    voice.frequency.exponentialRampToValueAtTime(210, now + 0.30);
+                }
+                voiceG.gain.setValueAtTime(0.24, now + 0.03);
+                voiceG.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+                voice.connect(voiceG);
+                voiceG.connect(this.masterGain);
+                voice.start(now + 0.03);
+                voice.stop(now + 0.34);
+
+                // Descending Game Over notes
+                [
+                    { freq: 330, start: now + 0.30, dur: 0.16 },
+                    { freq: 247, start: now + 0.46, dur: 0.32 }
+                ].forEach(n => {
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(n.freq, n.start);
+                    g.gain.setValueAtTime(0.28, n.start);
+                    g.gain.exponentialRampToValueAtTime(0.001, n.start + n.dur);
+                    osc.connect(g);
+                    g.connect(this.masterGain);
+                    osc.start(n.start);
+                    osc.stop(n.start + n.dur + 0.02);
+                });
+            },
+
+            playBusCrash() {
+                this.unlock();
+                if (!this.isInitialized || !this.ctx || this.isMuted) return;
+                const now = this.ctx.currentTime;
+
+                // Heavy thud
+                const thudOsc = this.ctx.createOscillator();
+                const thudGain = this.ctx.createGain();
+                thudOsc.type = 'sawtooth';
+                thudOsc.frequency.setValueAtTime(120, now);
+                thudOsc.frequency.exponentialRampToValueAtTime(32, now + 0.25);
+                thudGain.gain.setValueAtTime(0.55, now);
+                thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                thudOsc.connect(thudGain);
+                thudGain.connect(this.masterGain);
+                thudOsc.start(now);
+                thudOsc.stop(now + 0.30);
+
+                // Two-tone school bus horn
+                [277.18, 349.23].forEach(freq => {
+                    const hornOsc = this.ctx.createOscillator();
+                    const hornFilter = this.ctx.createBiquadFilter();
+                    const hornGain = this.ctx.createGain();
+                    hornOsc.type = 'sawtooth';
+                    hornOsc.frequency.setValueAtTime(freq, now + 0.04);
+                    hornFilter.type = 'lowpass';
+                    hornFilter.frequency.setValueAtTime(1100, now + 0.04);
+                    hornGain.gain.setValueAtTime(0.001, now + 0.04);
+                    hornGain.gain.linearRampToValueAtTime(0.24, now + 0.07);
+                    hornGain.gain.setValueAtTime(0.22, now + 0.38);
+                    hornGain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+                    hornOsc.connect(hornFilter);
+                    hornFilter.connect(hornGain);
+                    hornGain.connect(this.masterGain);
+                    hornOsc.start(now + 0.04);
+                    hornOsc.stop(now + 0.50);
+                });
+
+                // Descending cue
+                [
+                    { freq: 311, start: now + 0.46, dur: 0.18 },
+                    { freq: 207, start: now + 0.64, dur: 0.36 }
+                ].forEach(n => {
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(n.freq, n.start);
+                    g.gain.setValueAtTime(0.28, n.start);
+                    g.gain.exponentialRampToValueAtTime(0.001, n.start + n.dur);
+                    osc.connect(g);
+                    g.connect(this.masterGain);
+                    osc.start(n.start);
+                    osc.stop(n.start + n.dur + 0.02);
+                });
+            },
+
+            playTimeUp() {
+                this.unlock();
+                if (!this.isInitialized || !this.ctx || this.isMuted) return;
+                const now = this.ctx.currentTime;
+                [392, 349.23, 311.13, 261.63].forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    const t = now + i * 0.16;
+                    osc.frequency.setValueAtTime(freq, t);
+                    g.gain.setValueAtTime(0.28, t);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+                    osc.connect(g);
+                    g.connect(this.masterGain);
+                    osc.start(t);
+                    osc.stop(t + 0.26);
+                });
+            },
+
+            playLevelComplete() {
+                this.unlock();
+                if (!this.isInitialized || !this.ctx || this.isMuted) return;
+                const now = this.ctx.currentTime;
+                [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const g = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    const t = now + i * 0.11;
+                    osc.frequency.setValueAtTime(freq, t);
+                    g.gain.setValueAtTime(0.28, t);
+                    g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+                    osc.connect(g);
+                    g.connect(this.masterGain);
+                    osc.start(t);
+                    osc.stop(t + 0.36);
+                });
+            }
+        };
+
+        // =========================================================================
+        // 3. MAP GENERATION, SNOW STATE & PROPS
+        // =========================================================================
+        const roadSnow = [];
+        const props = []; // houses, trees, lamps
+        let totalRoadTiles = 0;
+
+        const HOUSE_PALETTES = [
+            { wall: '#e2e8f0', roof: '#b91c1c', door: '#78350f' },
+            { wall: '#fef3c7', roof: '#1d4ed8', door: '#7c2d12' },
+            { wall: '#dbeafe', roof: '#334155', door: '#92400e' },
+            { wall: '#fce7f3', roof: '#0f766e', door: '#78350f' },
+            { wall: '#dcfce7', roof: '#9a3412', door: '#451a03' }
+        ];
+
+        function seededRandom(x, y) {
+            const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+            return n - Math.floor(n);
+        }
+
+        function initWorld() {
+            props.length = 0;
+            roadSnow.length = 0;
+            totalRoadTiles = 0;
+
+            for (let x = 0; x < GRID_SIZE; x++) {
+                roadSnow[x] = [];
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    if (isRoadTile(x, y)) {
+                        roadSnow[x][y] = 1.0;
+                        totalRoadTiles++;
+                    } else {
+                        roadSnow[x][y] = 0;
+                    }
+                }
+            }
+
+            // Populate cozy houses, pine trees, and street lamps on non-road tiles
+            for (let x = 0; x < GRID_SIZE; x++) {
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    if (isRoadTile(x, y)) continue;
+                    const sw = isSidewalkTile(x, y);
+                    const r = seededRandom(x, y);
+
+                    if (sw) {
+                        // Street lamps along sidewalks at regular intervals
+                        const nearCorner = (x === 3 || x === 6 || x === 14 || x === 17 || x === 25 || x === 28) &&
+                                           (y % 5 === 2);
+                        const nearCornerY = (y === 3 || y === 6 || y === 14 || y === 17 || y === 25 || y === 28) &&
+                                            (x % 5 === 2);
+                        if (nearCorner || nearCornerY) {
+                            props.push({ type: 'lamp', x, y });
+                        }
+                    } else {
+                        // Interior residential yard tiles
+                        const houseSlot = (x % 3 === 1 && y % 3 === 1);
+                        if (houseSlot && r > 0.18) {
+                            const palette = HOUSE_PALETTES[Math.floor(r * 100) % HOUSE_PALETTES.length];
+                            props.push({
+                                type: 'house',
+                                x,
+                                y,
+                                palette,
+                                facingY: (x + y) % 2 === 0
+                            });
+                        } else if (r > 0.42) {
+                            props.push({
+                                type: 'tree',
+                                x,
+                                y,
+                                scale: 0.82 + (r - 0.42) * 0.65
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        function resetRoadSnow() {
+            for (let x = 0; x < GRID_SIZE; x++) {
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    roadSnow[x][y] = isRoadTile(x, y) ? 1.0 : 0;
+                }
+            }
+            updateProgressHUD();
+        }
+
+        function computeSnowProgress() {
+            let clearedSum = 0;
+            let remainingTiles = 0;
+            for (let x = 0; x < GRID_SIZE; x++) {
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    if (isRoadTile(x, y)) {
+                        const s = roadSnow[x][y];
+                        if (s > 0) remainingTiles++;
+                        clearedSum += (1 - s);
+                    }
+                }
+            }
+            if (totalRoadTiles === 0) return 100;
+            if (remainingTiles === 0) return 100;
+            const pct = Math.floor((clearedSum / totalRoadTiles) * 100);
+            return Math.min(99, pct);
+        }
+
+        function updateProgressHUD() {
+            const pct = computeSnowProgress();
+            document.getElementById('progressText').textContent = `${pct}%`;
+            document.getElementById('progressBar').style.width = `${pct}%`;
+
+            if (pct >= LEVEL_CLEAR_TARGET && !isGameOver && !isLevelComplete) {
+                triggerLevelComplete();
+            }
+        }
+
+        // =========================================================================
+        // 4. GAME STATE, TIMER & LEVEL MANAGEMENT
+        // =========================================================================
+        let currentLevel = 1;
+        let timeRemaining = 360; // 06:00 for Level 1 on the 32x32 board
+        let timerStarted = false;
+        let lastFrameTime = 0;
+        let hasStarted = false;
+        let isGameOver = false;
+        let isLevelComplete = false;
+
+        function getLevelDuration(level) {
+            return Math.max(180, 360 - (level - 1) * 30);
+        }
+
+        function formatTime(seconds) {
+            const s = Math.max(0, Math.ceil(seconds));
+            const mins = Math.floor(s / 60);
+            const secs = s % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function updateTimerHUD() {
+            const display = document.getElementById('timerDisplay');
+            const subtext = document.getElementById('timerSubtext');
+            const box = document.getElementById('timerBox');
+
+            display.textContent = formatTime(timeRemaining);
+            document.getElementById('levelBadge').textContent = `Level ${currentLevel}`;
+
+            box.classList.remove('timer-urgent', 'border-rose-500/70', 'border-amber-400/70');
+            display.classList.remove('text-rose-400', 'text-amber-300', 'text-white');
+
+            if (!timerStarted) {
+                display.classList.add('text-white');
+                subtext.textContent = 'Drive to Start';
+                subtext.className = 'mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-sky-300';
+            } else if (timeRemaining <= 15) {
+                display.classList.add('text-rose-400');
+                box.classList.add('timer-urgent', 'border-rose-500/70');
+                subtext.textContent = 'Hurry!';
+                subtext.className = 'mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-rose-400';
+            } else if (timeRemaining <= 45) {
+                display.classList.add('text-amber-300');
+                box.classList.add('border-amber-400/70');
+                subtext.textContent = 'Time Low';
+                subtext.className = 'mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300';
+            } else {
+                display.classList.add('text-white');
+                subtext.textContent = 'Time Left';
+                subtext.className = 'mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400';
+            }
+        }
+
+        function triggerGameOver(reasonType) {
+            if (isGameOver || isLevelComplete) return;
+            isGameOver = true;
+            plow.speed = 0;
+
+            const modal = document.getElementById('gameOverModal');
+            const emoji = document.getElementById('gameOverEmoji');
+            const title = document.getElementById('gameOverTitle');
+            const reason = document.getElementById('gameOverReason');
+
+            if (reasonType === 'timeout') {
+                engineAudio.playTimeUp();
+                emoji.textContent = '⏱️';
+                title.textContent = "TIME'S UP!";
+                reason.textContent = `You ran out of time on Level ${currentLevel}! Clear all the snowy roads before the clock reaches 00:00.`;
+            } else if (reasonType === 'bus') {
+                engineAudio.playBusCrash();
+                emoji.textContent = '🚌';
+                title.textContent = 'GAME OVER';
+                reason.textContent = 'Watch out! You crashed into the neighborhood school bus.';
+            } else if (reasonType === 'deer') {
+                engineAudio.playAnimalHit('deer');
+                emoji.textContent = '🦌';
+                title.textContent = 'GAME OVER';
+                reason.textContent = 'Oh no! You hit a wandering deer on the road. Slow down around wildlife!';
+            } else {
+                engineAudio.playAnimalHit('cat');
+                emoji.textContent = '🐱';
+                title.textContent = 'GAME OVER';
+                reason.textContent = 'Oh no! You hit a neighborhood cat crossing the street. Watch carefully!';
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function triggerLevelComplete() {
+            if (isLevelComplete || isGameOver) return;
+            isLevelComplete = true;
+            plow.speed = 0;
+            engineAudio.playLevelComplete();
+
+            const modal = document.getElementById('levelCompleteModal');
+            const stats = document.getElementById('levelCompleteStats');
+            stats.textContent = `Level ${currentLevel} cleared with ${formatTime(timeRemaining)} remaining! Ready for a tighter schedule?`;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function restartLevel() {
+            isGameOver = false;
+            isLevelComplete = false;
+            timerStarted = false;
+            timeRemaining = getLevelDuration(currentLevel);
+
+            document.getElementById('gameOverModal').classList.add('hidden');
+            document.getElementById('gameOverModal').classList.remove('flex');
+            document.getElementById('levelCompleteModal').classList.add('hidden');
+            document.getElementById('levelCompleteModal').classList.remove('flex');
+
+            plow.x = 4.5;
+            plow.y = 4.5;
+            plow.angle = 0;
+            plow.speed = 0;
+
+            sprayParticles = [];
+            resetRoadSnow();
+            initAnimals();
+            initSchoolBus();
+            updateCamera();
+            updateTimerHUD();
+        }
+
+        function nextLevel() {
+            currentLevel++;
+            restartLevel();
+        }
+
+        // =========================================================================
+        // 5. SNOWPLOW TRUCK PHYSICS, COLLISION & SPRAY PARTICLES
+        // =========================================================================
+        const plow = {
+            x: 4.5,
+            y: 4.5,
+            angle: 0,
+            speed: 0,
+            maxSpeed: 0.092,
+            maxReverse: -0.045,
+            accel: 0.0042,
+            friction: 0.93,
+            turnSpeed: 0.056,
+            radius: 0.34
+        };
+
+        const keys = {};
+        let sprayParticles = [];
+        let isActivelyPlowing = false;
+
+        function canPlowOccupy(nx, ny) {
+            const r = plow.radius;
+            // 8-point circular footprint + center aligned to Math.round() tile centers
+            const pts = [
+                [0, 0],
+                [r, 0], [-r, 0], [0, r], [0, -r],
+                [r * 0.707, r * 0.707], [-r * 0.707, r * 0.707],
+                [r * 0.707, -r * 0.707], [-r * 0.707, -r * 0.707]
+            ];
+            for (let i = 0; i < pts.length; i++) {
+                const tx = Math.round(nx + pts[i][0]);
+                const ty = Math.round(ny + pts[i][1]);
+                if (!isRoadTile(tx, ty)) return false;
+            }
+            return true;
+        }
+
+        function spawnPlowSpray(worldX, worldY, dirAngle) {
+            const perp = dirAngle + (Math.random() > 0.5 ? Math.PI / 2 : -Math.PI / 2);
+            const speed = 0.015 + Math.random() * 0.028;
+            sprayParticles.push({
+                x: worldX + (Math.random() - 0.5) * 0.18,
+                y: worldY + (Math.random() - 0.5) * 0.18,
+                z: 0.08,
+                vx: Math.cos(perp) * speed + (Math.random() - 0.5) * 0.01,
+                vy: Math.sin(perp) * speed + (Math.random() - 0.5) * 0.01,
+                vz: 0.045 + Math.random() * 0.035,
+                size: 2.2 + Math.random() * 2.5,
+                life: 1.0
+            });
+        }
+
+        function updateSpray() {
+            for (let i = sprayParticles.length - 1; i >= 0; i--) {
+                const p = sprayParticles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.z += p.vz;
+                p.vz -= 0.0038;
+                if (p.z < 0) p.z = 0;
+                p.life -= 0.035;
+                if (p.life <= 0) {
+                    sprayParticles.splice(i, 1);
+                }
+            }
+        }
+
+        function updatePlow() {
+            isActivelyPlowing = false;
+            if (!hasStarted || isGameOver || isLevelComplete) {
+                engineAudio.update(0, false, true);
+                return;
+            }
+
+            const up = keys['ArrowUp'] || keys['KeyW'];
+            const down = keys['ArrowDown'] || keys['KeyS'];
+            const left = keys['ArrowLeft'] || keys['KeyA'];
+            const right = keys['ArrowRight'] || keys['KeyD'];
+
+            if ((up || down || left || right) && !timerStarted) {
+                timerStarted = true;
+                updateTimerHUD();
+            }
+
+            if (up) {
+                plow.speed = Math.min(plow.maxSpeed, plow.speed + plow.accel);
+            } else if (down) {
+                plow.speed = Math.max(plow.maxReverse, plow.speed - plow.accel);
+            } else {
+                plow.speed *= plow.friction;
+                if (Math.abs(plow.speed) < 0.0008) plow.speed = 0;
+            }
+
+            // Allow smooth steering when moving (or gentle pivot when turning)
+            const steerDir = plow.speed < -0.005 ? -1 : 1;
+            const turnRate = Math.abs(plow.speed) > 0.005 ? plow.turnSpeed : plow.turnSpeed * 0.55;
+            if (left) plow.angle -= turnRate * steerDir;
+            if (right) plow.angle += turnRate * steerDir;
+
+            const vx = Math.cos(plow.angle) * plow.speed;
+            const vy = Math.sin(plow.angle) * plow.speed;
+
+            // Smooth wall-sliding collision resolution
+            if (canPlowOccupy(plow.x + vx, plow.y + vy)) {
+                plow.x += vx;
+                plow.y += vy;
+            } else if (canPlowOccupy(plow.x + vx, plow.y)) {
+                plow.x += vx;
+                plow.speed *= 0.85;
+            } else if (canPlowOccupy(plow.x, plow.y + vy)) {
+                plow.y += vy;
+                plow.speed *= 0.85;
+            } else {
+                plow.speed *= 0.4;
+            }
+
+            // Clear snow under front blade & truck body
+            if (Math.abs(plow.speed) > 0.004) {
+                const cosA = Math.cos(plow.angle);
+                const sinA = Math.sin(plow.angle);
+                const bladeCenterX = plow.x + cosA * 0.42;
+                const bladeCenterY = plow.y + sinA * 0.42;
+                const perpX = -sinA * 0.28;
+                const perpY = cosA * 0.28;
+
+                const clearPoints = [
+                    [bladeCenterX, bladeCenterY],
+                    [bladeCenterX + perpX, bladeCenterY + perpY],
+                    [bladeCenterX - perpX, bladeCenterY - perpY],
+                    [plow.x, plow.y]
+                ];
+
+                let snowClearedThisFrame = false;
+                clearPoints.forEach(([px, py]) => {
+                    const tx = Math.round(px);
+                    const ty = Math.round(py);
+                    if (isRoadTile(tx, ty) && roadSnow[tx][ty] > 0) {
+                        const prev = roadSnow[tx][ty];
+                        roadSnow[tx][ty] = Math.max(0, prev - 0.45);
+                        if (roadSnow[tx][ty] < 0.05) roadSnow[tx][ty] = 0;
+                        if (prev > roadSnow[tx][ty]) {
+                            snowClearedThisFrame = true;
+                        }
+                    }
+                });
+
+                if (snowClearedThisFrame) {
+                    isActivelyPlowing = true;
+                    spawnPlowSpray(bladeCenterX, bladeCenterY, plow.angle);
+                    if (Math.random() > 0.35) {
+                        spawnPlowSpray(bladeCenterX, bladeCenterY, plow.angle);
+                    }
+                    updateProgressHUD();
+                }
+            }
+
+            engineAudio.update(plow.speed / plow.maxSpeed, isActivelyPlowing, false);
+        }
+
+        // =========================================================================
+        // 6. WANDERING ANIMALS (DEER & CATS) WITH SMART TRUCK AVOIDANCE
+        // =========================================================================
+        let animals = [];
+        const CARDINAL_DIRS = [
+            { dx: 1, dy: 0 },
+            { dx: -1, dy: 0 },
+            { dx: 0, dy: 1 },
+            { dx: 0, dy: -1 }
+        ];
+
+        function isAnimalWalkable(x, y) {
+            return isRoadTile(Math.round(x), Math.round(y));
+        }
+
+        function initAnimals() {
+            animals = [];
+            const baseSpawns = [
+                { type: 'deer', x: 15.5, y: 4.5 },
+                { type: 'cat',  x: 4.5,  y: 15.5 },
+                { type: 'deer', x: 26.5, y: 15.5 },
+                { type: 'cat',  x: 15.5, y: 26.5 },
+                { type: 'deer', x: 10.0, y: 4.5 },
+                { type: 'cat',  x: 21.0, y: 15.5 },
+                { type: 'deer', x: 4.5,  y: 23.0 },
+                { type: 'cat',  x: 26.5, y: 8.0 }
+            ];
+
+            const extraCount = Math.min(6, currentLevel - 1);
+            const extraSpawns = [
+                { type: 'cat',  x: 15.5, y: 10.0 },
+                { type: 'deer', x: 21.0, y: 26.5 },
+                { type: 'cat',  x: 10.0, y: 15.5 },
+                { type: 'deer', x: 26.5, y: 22.0 },
+                { type: 'cat',  x: 10.0, y: 26.5 },
+                { type: 'deer', x: 15.5, y: 21.0 }
+            ];
+
+            const allSpawns = baseSpawns.concat(extraSpawns.slice(0, extraCount));
+            allSpawns.forEach(sp => {
+                const dir = CARDINAL_DIRS[Math.floor(Math.random() * CARDINAL_DIRS.length)];
+                animals.push({
+                    type: sp.type,
+                    x: sp.x,
+                    y: sp.y,
+                    dx: dir.dx,
+                    dy: dir.dy,
+                    speed: sp.type === 'deer' ? 0.022 : 0.019,
+                    walkPhase: Math.random() * Math.PI * 2,
+                    pauseTimer: Math.floor(Math.random() * 60),
+                    decisionTimer: 40 + Math.floor(Math.random() * 80)
+                });
+            });
+        }
+
+        function updateAnimals() {
+            if (!hasStarted || isGameOver || isLevelComplete) return;
+
+            for (let i = 0; i < animals.length; i++) {
+                const a = animals[i];
+                const distToPlow = Math.hypot(a.x - plow.x, a.y - plow.y);
+                const hitDist = a.type === 'deer' ? 0.44 : 0.38;
+
+                // Check collision if player is moving into them
+                if (distToPlow < hitDist) {
+                    triggerGameOver(a.type);
+                    return;
+                }
+
+                // Active truck avoidance: flee away from nearby plow
+                let fleeMode = false;
+                if (distToPlow < 2.4) {
+                    fleeMode = true;
+                    a.pauseTimer = 0;
+                    let bestDir = null;
+                    let bestDist = -1;
+                    for (let d = 0; d < CARDINAL_DIRS.length; d++) {
+                        const cand = CARDINAL_DIRS[d];
+                        const nx = a.x + cand.dx * 0.45;
+                        const ny = a.y + cand.dy * 0.45;
+                        if (!isAnimalWalkable(nx, ny)) continue;
+                        const nd = Math.hypot(nx - plow.x, ny - plow.y);
+                        if (nd > bestDist) {
+                            bestDist = nd;
+                            bestDir = cand;
+                        }
+                    }
+                    if (bestDir) {
+                        a.dx = bestDir.dx;
+                        a.dy = bestDir.dy;
+                    }
+                } else {
+                    if (a.pauseTimer > 0) {
+                        a.pauseTimer--;
+                        continue;
+                    }
+                    a.decisionTimer--;
+                    if (a.decisionTimer <= 0) {
+                        a.decisionTimer = 60 + Math.floor(Math.random() * 110);
+                        if (Math.random() < 0.25) {
+                            a.pauseTimer = 35 + Math.floor(Math.random() * 55);
+                            continue;
+                        }
+                        const valid = CARDINAL_DIRS.filter(d => isAnimalWalkable(a.x + d.dx * 0.45, a.y + d.dy * 0.45));
+                        if (valid.length > 0) {
+                            const pick = valid[Math.floor(Math.random() * valid.length)];
+                            a.dx = pick.dx;
+                            a.dy = pick.dy;
+                        }
+                    }
+                }
+
+                const stepSpeed = fleeMode ? a.speed * 1.35 : a.speed;
+                const nextX = a.x + a.dx * stepSpeed;
+                const nextY = a.y + a.dy * stepSpeed;
+
+                // Never walk into a parked or nearby snowplow on purpose
+                const nextDistToPlow = Math.hypot(nextX - plow.x, nextY - plow.y);
+                if (nextDistToPlow < hitDist + 0.22 && nextDistToPlow < distToPlow) {
+                    continue;
+                }
+
+                if (isAnimalWalkable(nextX, nextY)) {
+                    a.x = nextX;
+                    a.y = nextY;
+                    a.walkPhase += fleeMode ? 0.28 : 0.18;
+                } else {
+                    // Turn around or pick another walkable road direction
+                    const valid = CARDINAL_DIRS.filter(d => isAnimalWalkable(a.x + d.dx * 0.45, a.y + d.dy * 0.45));
+                    if (valid.length > 0) {
+                        const pick = valid[Math.floor(Math.random() * valid.length)];
+                        a.dx = pick.dx;
+                        a.dy = pick.dy;
+                    }
+                }
+
+                if (Math.hypot(a.x - plow.x, a.y - plow.y) < hitDist) {
+                    triggerGameOver(a.type);
+                    return;
+                }
+            }
+        }
+
+        // =========================================================================
+        // 7. SCHOOL BUS & WAITING/BOARDING SCHOOL CHILDREN
+        // =========================================================================
+        const SCHOOL_BUS_ROUTE = [
+            { x: 26.5, y: 4.5 },
+            { x: 26.5, y: 15.5 },
+            { x: 26.5, y: 26.5 },
+            { x: 15.5, y: 26.5 },
+            { x: 4.5,  y: 26.5 },
+            { x: 4.5,  y: 15.5 },
+            { x: 15.5, y: 15.5 },
+            { x: 15.5, y: 4.5 }
+        ];
+
+        const BUS_STOP_DEFS = [
+            { busX: 26.5, busY: 10.0, waitX: 25.1, waitY: 10.0 },
+            { busX: 26.5, busY: 21.0, waitX: 25.1, waitY: 21.0 },
+            { busX: 21.0, busY: 26.5, waitX: 21.0, waitY: 25.1 },
+            { busX: 10.0, busY: 26.5, waitX: 10.0, waitY: 25.1 },
+            { busX: 4.5,  busY: 21.0, waitX: 5.9,  waitY: 21.0 },
+            { busX: 10.0, busY: 15.5, waitX: 10.0, waitY: 14.1 },
+            { busX: 15.5, busY: 10.0, waitX: 14.1, waitY: 10.0 },
+            { busX: 21.0, busY: 4.5,  waitX: 21.0, waitY: 5.9 }
+        ];
+
+        const CHILD_COATS = ['#ef4444', '#3b82f6', '#10b981', '#a855f7', '#ec4899', '#06b6d4'];
+
+        let schoolBus = null;
+        let busStops = [];
+
+        function initSchoolBus() {
+            schoolBus = {
+                x: SCHOOL_BUS_ROUTE[0].x,
+                y: SCHOOL_BUS_ROUTE[0].y,
+                angle: Math.PI / 2,
+                waypointIdx: 1,
+                speed: 0.026,
+                stopTimer: 0,
+                activeStop: null
+            };
+
+            busStops = BUS_STOP_DEFS.map((def, idx) => {
+                const count = (idx % 2 === 0) ? 2 : 1;
+                const children = [];
+                for (let c = 0; c < count; c++) {
+                    const offset = (c - (count - 1) / 2) * 0.28;
+                    const alongX = Math.abs(def.busX - def.waitX) < 0.1;
+                    const homeX = def.waitX + (alongX ? offset : 0);
+                    const homeY = def.waitY + (alongX ? 0 : offset);
+                    children.push({
+                        x: homeX,
+                        y: homeY,
+                        homeX,
+                        homeY,
+                        coat: CHILD_COATS[(idx * 2 + c) % CHILD_COATS.length],
+                        hat: CHILD_COATS[(idx * 2 + c + 3) % CHILD_COATS.length],
+                        state: 'waiting',
+                        walkPhase: Math.random() * Math.PI * 2
+                    });
+                }
+                return {
+                    ...def,
+                    cooldown: 0,
+                    children
+                };
+            });
+        }
+
+        function checkSchoolBusCollision() {
+            if (!schoolBus) return false;
+            const cosA = Math.cos(schoolBus.angle);
+            const sinA = Math.sin(schoolBus.angle);
+            const frontX = schoolBus.x + cosA * 0.24;
+            const frontY = schoolBus.y + sinA * 0.24;
+            const rearX  = schoolBus.x - cosA * 0.28;
+            const rearY  = schoolBus.y - sinA * 0.28;
+            const hitDist = 0.56;
+            return (
+                Math.hypot(plow.x - frontX, plow.y - frontY) < hitDist ||
+                Math.hypot(plow.x - rearX,  plow.y - rearY)  < hitDist
+            );
+        }
+
+        function updateSchoolBus() {
+            if (!hasStarted || isGameOver || isLevelComplete || !schoolBus) return;
+
+            for (let i = 0; i < busStops.length; i++) {
+                const st = busStops[i];
+                if (st.cooldown > 0) {
+                    st.cooldown--;
+                    if (st.cooldown === 0 && Math.hypot(schoolBus.x - st.busX, schoolBus.y - st.busY) > 4.0) {
+                        st.children.forEach(ch => {
+                            ch.x = ch.homeX;
+                            ch.y = ch.homeY;
+                            ch.state = 'waiting';
+                        });
+                    }
+                }
+            }
+
+            if (schoolBus.stopTimer > 0) {
+                schoolBus.stopTimer--;
+                const stop = schoolBus.activeStop;
+                if (stop) {
+                    let allBoarded = true;
+                    stop.children.forEach(ch => {
+                        if (ch.state === 'boarding') {
+                            const dx = schoolBus.x - ch.x;
+                            const dy = schoolBus.y - ch.y;
+                            const dist = Math.hypot(dx, dy);
+                            if (dist < 0.22) {
+                                ch.state = 'boarded';
+                            } else {
+                                ch.x += (dx / dist) * 0.018;
+                                ch.y += (dy / dist) * 0.018;
+                                ch.walkPhase += 0.22;
+                                allBoarded = false;
+                            }
+                        } else if (ch.state === 'waiting') {
+                            allBoarded = false;
+                        }
+                    });
+                    if (allBoarded && schoolBus.stopTimer > 28) {
+                        schoolBus.stopTimer = 28;
+                    }
+                }
+                if (schoolBus.stopTimer === 0 && schoolBus.activeStop) {
+                    schoolBus.activeStop.cooldown = 720;
+                    schoolBus.activeStop = null;
+                }
+            } else {
+                const target = SCHOOL_BUS_ROUTE[schoolBus.waypointIdx];
+                const dx = target.x - schoolBus.x;
+                const dy = target.y - schoolBus.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist <= schoolBus.speed) {
+                    schoolBus.x = target.x;
+                    schoolBus.y = target.y;
+                    schoolBus.waypointIdx = (schoolBus.waypointIdx + 1) % SCHOOL_BUS_ROUTE.length;
+                } else {
+                    const desiredAngle = Math.atan2(dy, dx);
+                    let diff = desiredAngle - schoolBus.angle;
+                    while (diff > Math.PI) diff -= Math.PI * 2;
+                    while (diff < -Math.PI) diff += Math.PI * 2;
+                    schoolBus.angle += diff * 0.16;
+
+                    schoolBus.x += (dx / dist) * schoolBus.speed;
+                    schoolBus.y += (dy / dist) * schoolBus.speed;
+                }
+
+                for (let i = 0; i < busStops.length; i++) {
+                    const st = busStops[i];
+                    const hasWaiting = st.children.some(ch => ch.state === 'waiting');
+                    if (hasWaiting && st.cooldown === 0 && Math.hypot(schoolBus.x - st.busX, schoolBus.y - st.busY) < 0.22) {
+                        schoolBus.stopTimer = 175;
+                        schoolBus.activeStop = st;
+                        st.children.forEach(ch => {
+                            if (ch.state === 'waiting') ch.state = 'boarding';
+                        });
+                        break;
+                    }
+                }
+            }
+
+            if (checkSchoolBusCollision()) {
+                triggerGameOver('bus');
+            }
+        }
+
+        // =========================================================================
+        // 8. ISOMETRIC PROJECTION, CAMERA & DRAWING HELPERS
+        // =========================================================================
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.floor(window.innerWidth * dpr);
+            canvas.height = Math.floor(window.innerHeight * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            updateCamera();
+            initSnowflakes();
+        }
+
+        function updateCamera() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const baseScale = Math.min(w / 1280, h / 720);
+            const clampedBase = Math.max(0.75, Math.min(1.45, baseScale));
+            camera.zoom = clampedBase * ZOOM_FACTOR;
+
+            const rawX = (plow.x - plow.y) * (TILE_W / 2) * camera.zoom;
+            const rawY = (plow.x + plow.y) * (TILE_H / 2) * camera.zoom;
+            camera.x = w / 2 - rawX;
+            camera.y = h / 2 - rawY + SLAB_DEPTH * camera.zoom;
+        }
+
+        function gridToScreen(gx, gy) {
+            return {
+                x: camera.x + (gx - gy) * (TILE_W / 2) * camera.zoom,
+                y: camera.y + (gx + gy) * (TILE_H / 2) * camera.zoom
+            };
+        }
+
+        function isoProject(lx, ly, lz) {
+            return {
+                x: (lx - ly) * (TILE_W / 2),
+                y: (lx + ly) * (TILE_H / 2) - lz * 36
+            };
+        }
+
+        function shadeHex(hex, factor) {
+            const num = parseInt(hex.replace('#', ''), 16);
+            const r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * factor)));
+            const g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) * factor)));
+            const b = Math.min(255, Math.max(0, Math.round((num & 255) * factor)));
+            return `rgb(${r},${g},${b})`;
+        }
+
+        function drawIsoQuad(pts, fill, stroke, lineWidth = 0.8) {
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let i = 1; i < pts.length; i++) {
+                ctx.lineTo(pts[i].x, pts[i].y);
+            }
+            ctx.closePath();
+            if (fill) {
+                ctx.fillStyle = fill;
+                ctx.fill();
+            }
+            if (stroke) {
+                ctx.strokeStyle = stroke;
+                ctx.lineWidth = lineWidth;
+                ctx.stroke();
+            }
+        }
+
+        // =========================================================================
+        // 9. TILE & 3D ENTITY RENDERERS
+        // =========================================================================
+        function drawTile(x, y, theme) {
+            const p = gridToScreen(x, y);
+            const z = camera.zoom;
+            const hw = (TILE_W / 2) * z;
+            const hh = (TILE_H / 2) * z;
+            const slab = SLAB_DEPTH * z;
+            const isRoad = isRoadTile(x, y);
+            const isSW = isSidewalkTile(x, y);
+            const elev = isRoad ? slab : (slab + CURB_DEPTH * z);
+
+            // Top diamond coordinates
+            const topY = p.y - elev;
+            const n = { x: p.x, y: topY - hh };
+            const e = { x: p.x + hw, y: topY };
+            const s = { x: p.x, y: topY + hh };
+            const w = { x: p.x - hw, y: topY };
+
+            // Draw left/right 3D extruded faces on map edges or raised curbs next to roads
+            const drawLeftFace = (y === GRID_SIZE - 1) || (!isRoad && isRoadTile(x, y + 1));
+            const drawRightFace = (x === GRID_SIZE - 1) || (!isRoad && isRoadTile(x + 1, y));
+
+            if (drawLeftFace) {
+                const drop = (y === GRID_SIZE - 1) ? elev : CURB_DEPTH * z;
+                drawIsoQuad([
+                    w, s,
+                    { x: s.x, y: s.y + drop },
+                    { x: w.x, y: w.y + drop }
+                ], isRoad ? theme.slabL : (isSW ? theme.sidewalkSideL : theme.grassSideL));
+            }
+            if (drawRightFace) {
+                const drop = (x === GRID_SIZE - 1) ? elev : CURB_DEPTH * z;
+                drawIsoQuad([
+                    s, e,
+                    { x: e.x, y: e.y + drop },
+                    { x: s.x, y: s.y + drop }
+                ], isRoad ? theme.slabR : (isSW ? theme.sidewalkSideR : theme.grassSideR));
+            }
+
+            // Top surface
+            const topColor = isRoad ? theme.roadTop : (isSW ? theme.sidewalkTop : theme.grassTop);
+            drawIsoQuad([n, e, s, w], topColor, 'rgba(15,23,42,0.08)', 0.6);
+
+            // Road lane dashes & clearable snow layer
+            if (isRoad) {
+                const inCol = ROAD_COLS.has(x);
+                const inRow = ROAD_ROWS.has(y);
+                ctx.strokeStyle = 'rgba(250, 204, 21, 0.42)';
+                ctx.lineWidth = Math.max(1, 1.5 * z);
+
+                // Dashed lane divider between paired road columns
+                if (inCol && !inRow && (x === 4 || x === 15 || x === 26)) {
+                    const p1 = gridToScreen(x + 0.5, y - 0.22);
+                    const p2 = gridToScreen(x + 0.5, y + 0.22);
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y - slab);
+                    ctx.lineTo(p2.x, p2.y - slab);
+                    ctx.stroke();
+                }
+                if (inRow && !inCol && (y === 4 || y === 15 || y === 26)) {
+                    const p1 = gridToScreen(x - 0.22, y + 0.5);
+                    const p2 = gridToScreen(x + 0.22, y + 0.5);
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y - slab);
+                    ctx.lineTo(p2.x, p2.y - slab);
+                    ctx.stroke();
+                }
+
+                // Clearable snow patch scaled smoothly to remaining snow amount
+                const snowAmt = roadSnow[x][y];
+                if (snowAmt > 0) {
+                    const sScale = 0.28 + 0.70 * snowAmt;
+                    const sn = { x: p.x, y: topY - hh * sScale };
+                    const se = { x: p.x + hw * sScale, y: topY };
+                    const ss = { x: p.x, y: topY + hh * sScale };
+                    const swPt = { x: p.x - hw * sScale, y: topY };
+                    drawIsoQuad([sn, se, ss, swPt], theme.roadSnow, 'rgba(148,163,184,0.22)', 0.6);
+                }
+            }
+        }
+
+        function drawHouse(prop, theme) {
+            const { palette, facingY } = prop;
+            const w0 = -0.34, w1 = 0.34;
+            const d0 = -0.34, d1 = 0.34;
+            const hWall = 0.52;
+            const hPeak = 0.86;
+
+            // Ground shadow
+            drawIsoQuad([
+                isoProject(w0 - 0.04, d0 - 0.04, 0),
+                isoProject(w1 + 0.06, d0 - 0.04, 0),
+                isoProject(w1 + 0.06, d1 + 0.06, 0),
+                isoProject(w0 - 0.04, d1 + 0.06, 0)
+            ], 'rgba(15, 23, 42, 0.26)');
+
+            // Left wall (facing +Y)
+            drawIsoQuad([
+                isoProject(w0, d1, 0),
+                isoProject(w1, d1, 0),
+                isoProject(w1, d1, hWall),
+                isoProject(w0, d1, hWall)
+            ], shadeHex(palette.wall, 0.92), 'rgba(15,23,42,0.18)', 0.7);
+
+            // Right wall (facing +X)
+            drawIsoQuad([
+                isoProject(w1, d0, 0),
+                isoProject(w1, d1, 0),
+                isoProject(w1, d1, hWall),
+                isoProject(w1, d0, hWall)
+            ], shadeHex(palette.wall, 0.78), 'rgba(15,23,42,0.18)', 0.7);
+
+            // Door & glowing windows
+            if (facingY) {
+                // Door on +Y wall
+                drawIsoQuad([
+                    isoProject(-0.09, d1 + 0.005, 0),
+                    isoProject(0.09, d1 + 0.005, 0),
+                    isoProject(0.09, d1 + 0.005, 0.28),
+                    isoProject(-0.09, d1 + 0.005, 0.28)
+                ], palette.door, '#1e293b', 0.6);
+                // Windows on +X wall
+                [-0.14, 0.14].forEach(wy => {
+                    drawIsoQuad([
+                        isoProject(w1 + 0.005, wy - 0.07, 0.18),
+                        isoProject(w1 + 0.005, wy + 0.07, 0.18),
+                        isoProject(w1 + 0.005, wy + 0.07, 0.34),
+                        isoProject(w1 + 0.005, wy - 0.07, 0.34)
+                    ], theme.windowGlow, '#334155', 0.7);
+                });
+            } else {
+                // Door on +X wall
+                drawIsoQuad([
+                    isoProject(w1 + 0.005, -0.09, 0),
+                    isoProject(w1 + 0.005, 0.09, 0),
+                    isoProject(w1 + 0.005, 0.09, 0.28),
+                    isoProject(w1 + 0.005, -0.09, 0.28)
+                ], palette.door, '#1e293b', 0.6);
+                // Windows on +Y wall
+                [-0.14, 0.14].forEach(wx => {
+                    drawIsoQuad([
+                        isoProject(wx - 0.07, d1 + 0.005, 0.18),
+                        isoProject(wx + 0.07, d1 + 0.005, 0.18),
+                        isoProject(wx + 0.07, d1 + 0.005, 0.34),
+                        isoProject(wx - 0.07, d1 + 0.005, 0.34)
+                    ], theme.windowGlow, '#334155', 0.7);
+                });
+            }
+
+            // Pitched snow-covered roof
+            const ridgeA = isoProject(w0 - 0.04, 0, hPeak);
+            const ridgeB = isoProject(w1 + 0.04, 0, hPeak);
+            const eaveFL = isoProject(w0 - 0.04, d1 + 0.05, hWall - 0.02);
+            const eaveFR = isoProject(w1 + 0.04, d1 + 0.05, hWall - 0.02);
+            const eaveBR = isoProject(w1 + 0.04, d0 - 0.05, hWall - 0.02);
+
+            // Front roof slope (snow dusted)
+            drawIsoQuad([eaveFL, eaveFR, ridgeB, ridgeA], '#f8fafc', 'rgba(148,163,184,0.5)', 0.75);
+            // Gable triangle on +X side
+            drawIsoQuad([
+                isoProject(w1, d0, hWall),
+                isoProject(w1, d1, hWall),
+                isoProject(w1, 0, hPeak - 0.02)
+            ], shadeHex(palette.wall, 0.74));
+            // Roof edge trim
+            drawIsoQuad([eaveFR, ridgeB, eaveBR], shadeHex(palette.roof, 0.88), 'rgba(15,23,42,0.2)', 0.7);
+
+            // Little brick chimney
+            const cx = -0.14, cy = -0.14;
+            drawIsoQuad([
+                isoProject(cx - 0.06, cy + 0.06, hPeak - 0.12),
+                isoProject(cx + 0.06, cy + 0.06, hPeak - 0.12),
+                isoProject(cx + 0.06, cy + 0.06, hPeak + 0.16),
+                isoProject(cx - 0.06, cy + 0.06, hPeak + 0.16)
+            ], '#9a3412');
+            drawIsoQuad([
+                isoProject(cx + 0.06, cy - 0.06, hPeak - 0.12),
+                isoProject(cx + 0.06, cy + 0.06, hPeak - 0.12),
+                isoProject(cx + 0.06, cy + 0.06, hPeak + 0.16),
+                isoProject(cx + 0.06, cy - 0.06, hPeak + 0.16)
+            ], '#7c2d12');
+            drawIsoQuad([
+                isoProject(cx - 0.06, cy - 0.06, hPeak + 0.16),
+                isoProject(cx + 0.06, cy - 0.06, hPeak + 0.16),
+                isoProject(cx + 0.06, cy + 0.06, hPeak + 0.16),
+                isoProject(cx - 0.06, cy + 0.06, hPeak + 0.16)
+            ], '#f1f5f9');
+        }
+
+        function drawPineTree(prop) {
+            const s = prop.scale;
+            ctx.save();
+            ctx.scale(s, s);
+
+            // Shadow
+            ctx.beginPath();
+            ctx.ellipse(0, 1, 13, 6.5, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+            ctx.fill();
+
+            // Trunk
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(-3, -10, 6, 11);
+
+            // 3 layered pine cones with snow caps
+            const layers = [
+                { y: -8, w: 17, h: 16, col: '#14532d' },
+                { y: -19, w: 13.5, h: 15, col: '#166534' },
+                { y: -29, w: 9.5, h: 13, col: '#15803d' }
+            ];
+            layers.forEach(l => {
+                ctx.beginPath();
+                ctx.moveTo(0, l.y - l.h);
+                ctx.lineTo(l.w, l.y);
+                ctx.lineTo(0, l.y + 4);
+                ctx.lineTo(-l.w, l.y);
+                ctx.closePath();
+                ctx.fillStyle = l.col;
+                ctx.fill();
+
+                // Snow highlight on top half of layer
+                ctx.beginPath();
+                ctx.moveTo(0, l.y - l.h);
+                ctx.lineTo(l.w * 0.52, l.y - l.h * 0.42);
+                ctx.lineTo(0, l.y - l.h * 0.28);
+                ctx.lineTo(-l.w * 0.52, l.y - l.h * 0.42);
+                ctx.closePath();
+                ctx.fillStyle = '#f1f5f9';
+                ctx.fill();
+            });
+
+            ctx.restore();
+        }
+
+        function drawStreetLamp(theme) {
+            ctx.save();
+            // Base & pole
+            ctx.fillStyle = '#334155';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 3.5, 1.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(0, -28);
+            ctx.lineTo(5, -28);
+            ctx.stroke();
+
+            // Lantern head
+            ctx.fillStyle = theme.lampGlow ? '#fef08a' : '#cbd5e1';
+            ctx.beginPath();
+            ctx.arc(5, -26.5, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Warm radial glow in Twilight / Midnight
+            if (theme.lampGlow) {
+                const grad = ctx.createRadialGradient(5, -26, 2, 5, -26, 24);
+                grad.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+                grad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(5, -26, 24, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        function drawSnowPlow(headlightsOn) {
+            const cosA = Math.cos(plow.angle);
+            const sinA = Math.sin(plow.angle);
+            const blink = Math.floor(Date.now() / 220) % 2 === 0;
+
+            function proj(lx, ly, lz) {
+                const wx = lx * cosA - ly * sinA;
+                const wy = lx * sinA + ly * cosA;
+                return isoProject(wx, wy, lz);
+            }
+
+            // Ground shadow
+            drawIsoQuad([
+                proj(-0.42, -0.24, 0),
+                proj(0.46, -0.24, 0),
+                proj(0.46, 0.24, 0),
+                proj(-0.42, 0.24, 0)
+            ], 'rgba(15, 23, 42, 0.36)');
+
+            // Headlight cones
+            if (headlightsOn) {
+                const hlL = proj(0.36, -0.12, 0.02);
+                const hlR = proj(0.36, 0.12, 0.02);
+                const farL = proj(1.7, -0.55, 0.02);
+                const farR = proj(1.7, 0.55, 0.02);
+                const grad = ctx.createLinearGradient((hlL.x + hlR.x) / 2, (hlL.y + hlR.y) / 2, (farL.x + farR.x) / 2, (farL.y + farR.y) / 2);
+                grad.addColorStop(0, 'rgba(254, 249, 195, 0.45)');
+                grad.addColorStop(1, 'rgba(254, 249, 195, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(hlL.x, hlL.y);
+                ctx.lineTo(farL.x, farL.y);
+                ctx.lineTo(farR.x, farR.y);
+                ctx.lineTo(hlR.x, hlR.y);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // 3D multi-box snowplow truck parts
+            const boxes = [
+                // 4 Tires
+                { x0: -0.32, x1: -0.14, y0: -0.22, y1: -0.14, z0: 0.00, z1: 0.15, color: '#1e293b' },
+                { x0: -0.32, x1: -0.14, y0:  0.14, y1:  0.22, z0: 0.00, z1: 0.15, color: '#1e293b' },
+                { x0:  0.10, x1:  0.28, y0: -0.22, y1: -0.14, z0: 0.00, z1: 0.15, color: '#1e293b' },
+                { x0:  0.10, x1:  0.28, y0:  0.14, y1:  0.22, z0: 0.00, z1: 0.15, color: '#1e293b' },
+                // Lower frame
+                { x0: -0.38, x1:  0.34, y0: -0.17, y1:  0.17, z0: 0.07, z1: 0.15, color: '#334155' },
+                // Dump bed
+                { x0: -0.37, x1: -0.02, y0: -0.18, y1:  0.18, z0: 0.15, z1: 0.34, color: '#ea580c' },
+                // Snow/salt pile in bed
+                { x0: -0.33, x1: -0.05, y0: -0.14, y1:  0.14, z0: 0.34, z1: 0.40, color: '#f1f5f9' },
+                // Orange cab
+                { x0: -0.01, x1:  0.22, y0: -0.17, y1:  0.17, z0: 0.15, z1: 0.47, color: '#f97316', isCab: true },
+                // Engine hood
+                { x0:  0.22, x1:  0.35, y0: -0.15, y1:  0.15, z0: 0.15, z1: 0.30, color: '#ea580c' },
+                // Front yellow snowplow blade
+                { x0:  0.38, x1:  0.48, y0: -0.30, y1:  0.30, z0: 0.03, z1: 0.24, color: '#facc15', stroke: '#ca8a04' }
+            ];
+
+            boxes.forEach(b => {
+                const cx = (b.x0 + b.x1) / 2;
+                const cy = (b.y0 + b.y1) / 2;
+                const cz = (b.z0 + b.z1) / 2;
+                const wx = cx * cosA - cy * sinA;
+                const wy = cx * sinA + cy * cosA;
+                b.depth = wx + wy + cz * 0.65;
+            });
+            boxes.sort((a, b) => a.depth - b.depth);
+
+            boxes.forEach(b => {
+                const faces = [
+                    { n: [1, 0, 0], pts: [
+                        proj(b.x1, b.y0, b.z0), proj(b.x1, b.y1, b.z0),
+                        proj(b.x1, b.y1, b.z1), proj(b.x1, b.y0, b.z1)
+                    ], face: 'front' },
+                    { n: [-1, 0, 0], pts: [
+                        proj(b.x0, b.y1, b.z0), proj(b.x0, b.y0, b.z0),
+                        proj(b.x0, b.y0, b.z1), proj(b.x0, b.y1, b.z1)
+                    ], face: 'back' },
+                    { n: [0, 1, 0], pts: [
+                        proj(b.x0, b.y1, b.z0), proj(b.x1, b.y1, b.z0),
+                        proj(b.x1, b.y1, b.z1), proj(b.x0, b.y1, b.z1)
+                    ], face: 'right' },
+                    { n: [0, -1, 0], pts: [
+                        proj(b.x1, b.y0, b.z0), proj(b.x0, b.y0, b.z0),
+                        proj(b.x0, b.y0, b.z1), proj(b.x1, b.y0, b.z1)
+                    ], face: 'left' },
+                    { n: [0, 0, 1], pts: [
+                        proj(b.x0, b.y0, b.z1), proj(b.x1, b.y0, b.z1),
+                        proj(b.x1, b.y1, b.z1), proj(b.x0, b.y1, b.z1)
+                    ], face: 'top' }
+                ];
+
+                faces.forEach(f => {
+                    const wnx = f.n[0] * cosA - f.n[1] * sinA;
+                    const wny = f.n[0] * sinA + f.n[1] * cosA;
+                    const wnz = f.n[2];
+                    if (wnx + wny + wnz * (8 / 9) <= 0.001) return;
+
+                    const shade = (wnz === 1) ? 1.06 : (0.78 + 0.16 * (wny - wnx * 0.5));
+                    drawIsoQuad(f.pts, shadeHex(b.color, shade), b.stroke || 'rgba(15,23,42,0.25)', 0.75);
+
+                    // Cab windshield & side windows
+                    if (b.isCab) {
+                        if (f.face === 'front') {
+                            drawIsoQuad([
+                                proj(b.x1 + 0.004, -0.13, 0.30),
+                                proj(b.x1 + 0.004,  0.13, 0.30),
+                                proj(b.x1 + 0.004,  0.13, 0.43),
+                                proj(b.x1 + 0.004, -0.13, 0.43)
+                            ], '#7dd3fc', '#0284c7', 0.7);
+                        } else if (f.face === 'right' || f.face === 'left') {
+                            const sy = f.face === 'right' ? b.y1 + 0.004 : b.y0 - 0.004;
+                            drawIsoQuad([
+                                proj(0.03, sy, 0.31),
+                                proj(0.18, sy, 0.31),
+                                proj(0.18, sy, 0.43),
+                                proj(0.03, sy, 0.43)
+                            ], '#bae6fd', '#0284c7', 0.65);
+                        }
+                    }
+                });
+            });
+
+            // Flashing amber roof beacon
+            const beacon = proj(0.10, 0, 0.50);
+            ctx.fillStyle = blink ? '#fbbf24' : '#b45309';
+            ctx.beginPath();
+            ctx.arc(beacon.x, beacon.y, 2.6, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (blink) {
+                const grad = ctx.createRadialGradient(beacon.x, beacon.y, 1, beacon.x, beacon.y, 13);
+                grad.addColorStop(0, 'rgba(251, 191, 36, 0.9)');
+                grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(beacon.x, beacon.y, 13, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function drawAnimal(a) {
+            const screenDirX = a.dx - a.dy;
+            const flip = screenDirX < 0 ? -1 : 1;
+            const bob = Math.abs(Math.sin(a.walkPhase)) * 1.8;
+            const leg = Math.sin(a.walkPhase) * 2.5;
+
+            ctx.save();
+            // Ground shadow
+            ctx.beginPath();
+            ctx.ellipse(0, 1.5, a.type === 'deer' ? 8.5 : 5.5, a.type === 'deer' ? 4.2 : 2.8, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+            ctx.fill();
+
+            ctx.scale(flip, 1);
+            ctx.translate(0, -bob);
+
+            if (a.type === 'deer') {
+                // Legs
+                ctx.strokeStyle = '#78350f';
+                ctx.lineWidth = 2;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-4, -7); ctx.lineTo(-4 + leg, 1);
+                ctx.moveTo(4, -7);  ctx.lineTo(4 - leg, 1);
+                ctx.stroke();
+
+                // Body
+                ctx.fillStyle = '#b45309';
+                ctx.beginPath();
+                ctx.ellipse(0, -10, 8.2, 4.8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // White tail
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath();
+                ctx.arc(-8, -11, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Neck & head
+                ctx.fillStyle = '#b45309';
+                ctx.beginPath();
+                ctx.ellipse(6.5, -16, 2.8, 5.2, 0.25, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.ellipse(9.5, -20, 4.2, 2.8, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Antlers
+                ctx.strokeStyle = '#fef3c7';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.moveTo(8, -22); ctx.lineTo(6.5, -28);
+                ctx.moveTo(7.2, -25); ctx.lineTo(10, -27);
+                ctx.stroke();
+
+                // Eye
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(10.8, -20.5, 0.9, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                // Cat legs
+                ctx.strokeStyle = '#ea580c';
+                ctx.lineWidth = 1.7;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(-3, -4); ctx.lineTo(-3 + leg * 0.7, 1);
+                ctx.moveTo(3, -4);  ctx.lineTo(3 - leg * 0.7, 1);
+                ctx.stroke();
+
+                // Curled tail
+                ctx.strokeStyle = '#f97316';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-5, -6);
+                ctx.quadraticCurveTo(-10, -12, -7, -14);
+                ctx.stroke();
+
+                // Body
+                ctx.fillStyle = '#fb923c';
+                ctx.beginPath();
+                ctx.ellipse(0, -6.5, 5.8, 3.6, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Head
+                ctx.beginPath();
+                ctx.arc(6.5, -10, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Pointy ears
+                ctx.beginPath();
+                ctx.moveTo(4.5, -12.5); ctx.lineTo(5.2, -16); ctx.lineTo(7, -13);
+                ctx.moveTo(7, -12.5);   ctx.lineTo(8.5, -16); ctx.lineTo(9.2, -12.5);
+                ctx.fill();
+
+                // Eye
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.arc(8.1, -10.3, 0.85, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        function drawSchoolBus(bus, headlightsOn) {
+            const cosA = Math.cos(bus.angle);
+            const sinA = Math.sin(bus.angle);
+            const isStopped = bus.stopTimer > 0;
+            const flashOn = Math.floor(Date.now() / 200) % 2 === 0;
+
+            function proj(lx, ly, lz) {
+                const wx = lx * cosA - ly * sinA;
+                const wy = lx * sinA + ly * cosA;
+                return isoProject(wx, wy, lz);
+            }
+
+            // Ground shadow
+            drawIsoQuad([
+                proj(-0.62, -0.24, 0),
+                proj(0.50, -0.24, 0),
+                proj(0.50, 0.24, 0),
+                proj(-0.62, 0.24, 0)
+            ], 'rgba(15, 23, 42, 0.36)');
+
+            // Headlight beams
+            if (headlightsOn) {
+                const hlL = proj(0.46, -0.11, 0.02);
+                const hlR = proj(0.46, 0.11, 0.02);
+                const farL = proj(1.45, -0.45, 0.02);
+                const farR = proj(1.45, 0.45, 0.02);
+                const grad = ctx.createLinearGradient((hlL.x + hlR.x) / 2, (hlL.y + hlR.y) / 2, (farL.x + farR.x) / 2, (farL.y + farR.y) / 2);
+                grad.addColorStop(0, 'rgba(254, 240, 138, 0.42)');
+                grad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(hlL.x, hlL.y);
+                ctx.lineTo(farL.x, farL.y);
+                ctx.lineTo(farR.x, farR.y);
+                ctx.lineTo(hlR.x, hlR.y);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            const boxes = [
+                { x0: -0.44, x1: -0.28, y0: -0.21, y1: -0.14, z0: 0.00, z1: 0.16, color: '#1e293b' },
+                { x0: -0.44, x1: -0.28, y0:  0.14, y1:  0.21, z0: 0.00, z1: 0.16, color: '#1e293b' },
+                { x0:  0.18, x1:  0.34, y0: -0.21, y1: -0.14, z0: 0.00, z1: 0.16, color: '#1e293b' },
+                { x0:  0.18, x1:  0.34, y0:  0.14, y1:  0.21, z0: 0.00, z1: 0.16, color: '#1e293b' },
+                { x0: -0.60, x1:  0.47, y0: -0.17, y1:  0.17, z0: 0.07, z1: 0.15, color: '#334155' },
+                { x0: -0.58, x1:  0.30, y0: -0.18, y1:  0.18, z0: 0.15, z1: 0.49, color: '#eab308', isBody: true },
+                { x0: -0.56, x1:  0.28, y0: -0.16, y1:  0.16, z0: 0.49, z1: 0.53, color: '#facc15' },
+                { x0:  0.30, x1:  0.45, y0: -0.15, y1:  0.15, z0: 0.15, z1: 0.31, color: '#eab308', isHood: true }
+            ];
+
+            // Swing-out red STOP sign arm when stopped
+            if (isStopped) {
+                boxes.push({
+                    x0: 0.14, x1: 0.24, y0: -0.28, y1: -0.18, z0: 0.24, z1: 0.35,
+                    color: '#dc2626', stroke: '#ffffff'
+                });
+            }
+
+            boxes.forEach(b => {
+                const cx = (b.x0 + b.x1) / 2;
+                const cy = (b.y0 + b.y1) / 2;
+                const cz = (b.z0 + b.z1) / 2;
+                const wx = cx * cosA - cy * sinA;
+                const wy = cx * sinA + cy * cosA;
+                b.depth = wx + wy + cz * 0.65;
+            });
+            boxes.sort((a, b) => a.depth - b.depth);
+
+            boxes.forEach(b => {
+                const faces = [
+                    { n: [1, 0, 0], pts: [
+                        proj(b.x1, b.y0, b.z0), proj(b.x1, b.y1, b.z0),
+                        proj(b.x1, b.y1, b.z1), proj(b.x1, b.y0, b.z1)
+                    ], face: 'front' },
+                    { n: [-1, 0, 0], pts: [
+                        proj(b.x0, b.y1, b.z0), proj(b.x0, b.y0, b.z0),
+                        proj(b.x0, b.y0, b.z1), proj(b.x0, b.y1, b.z1)
+                    ], face: 'back' },
+                    { n: [0, 1, 0], pts: [
+                        proj(b.x0, b.y1, b.z0), proj(b.x1, b.y1, b.z0),
+                        proj(b.x1, b.y1, b.z1), proj(b.x0, b.y1, b.z1)
+                    ], face: 'right' },
+                    { n: [0, -1, 0], pts: [
+                        proj(b.x1, b.y0, b.z0), proj(b.x0, b.y0, b.z0),
+                        proj(b.x0, b.y0, b.z1), proj(b.x1, b.y0, b.z1)
+                    ], face: 'left' },
+                    { n: [0, 0, 1], pts: [
+                        proj(b.x0, b.y0, b.z1), proj(b.x1, b.y0, b.z1),
+                        proj(b.x1, b.y1, b.z1), proj(b.x0, b.y1, b.z1)
+                    ], face: 'top' }
+                ];
+
+                faces.forEach(f => {
+                    const wnx = f.n[0] * cosA - f.n[1] * sinA;
+                    const wny = f.n[0] * sinA + f.n[1] * cosA;
+                    const wnz = f.n[2];
+                    if (wnx + wny + wnz * (8 / 9) <= 0.001) return;
+
+                    const shade = (wnz === 1) ? 1.06 : (0.78 + 0.16 * (wny - wnx * 0.5));
+                    drawIsoQuad(f.pts, shadeHex(b.color, shade), b.stroke || 'rgba(15,23,42,0.22)', 0.75);
+
+                    if (b.isBody) {
+                        const winFill = headlightsOn ? '#fef08a' : '#bae6fd';
+                        const winStroke = '#1e293b';
+
+                        if (f.face === 'front') {
+                            drawIsoQuad([
+                                proj(b.x1 + 0.004, b.y0 + 0.03, 0.31),
+                                proj(b.x1 + 0.004, b.y1 - 0.03, 0.31),
+                                proj(b.x1 + 0.004, b.y1 - 0.03, 0.45),
+                                proj(b.x1 + 0.004, b.y0 + 0.03, 0.45)
+                            ], '#7dd3fc', '#0284c7', 0.7);
+                        } else if (f.face === 'right' || f.face === 'left') {
+                            const sy = f.face === 'right' ? b.y1 + 0.004 : b.y0 - 0.004;
+                            drawIsoQuad([
+                                proj(b.x0 + 0.02, sy, 0.25),
+                                proj(b.x1 - 0.02, sy, 0.25),
+                                proj(b.x1 - 0.02, sy, 0.285),
+                                proj(b.x0 + 0.02, sy, 0.285)
+                            ], '#1e293b');
+                            for (let w = 0; w < 4; w++) {
+                                const wx0 = -0.50 + w * 0.19;
+                                const wx1 = wx0 + 0.14;
+                                drawIsoQuad([
+                                    proj(wx0, sy, 0.32),
+                                    proj(wx1, sy, 0.32),
+                                    proj(wx1, sy, 0.44),
+                                    proj(wx0, sy, 0.44)
+                                ], winFill, winStroke, 0.65);
+                            }
+                        } else if (f.face === 'back') {
+                            drawIsoQuad([
+                                proj(b.x0 - 0.004, -0.09, 0.32),
+                                proj(b.x0 - 0.004,  0.09, 0.32),
+                                proj(b.x0 - 0.004,  0.09, 0.44),
+                                proj(b.x0 - 0.004, -0.09, 0.44)
+                            ], winFill, winStroke, 0.65);
+                        }
+                    } else if (b.isHood && f.face === 'front') {
+                        drawIsoQuad([
+                            proj(b.x1 + 0.004, -0.10, 0.17),
+                            proj(b.x1 + 0.004,  0.10, 0.17),
+                            proj(b.x1 + 0.004,  0.10, 0.27),
+                            proj(b.x1 + 0.004, -0.10, 0.27)
+                        ], '#1e293b');
+                    }
+                });
+            });
+
+            // Flashing red roof lights while stopped for children
+            if (isStopped) {
+                const lightA = proj(0.24, flashOn ? -0.11 : 0.11, 0.54);
+                const grad = ctx.createRadialGradient(lightA.x, lightA.y, 1, lightA.x, lightA.y, 12);
+                grad.addColorStop(0, 'rgba(239, 68, 68, 0.95)');
+                grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(lightA.x, lightA.y, 12, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#fca5a5';
+                ctx.beginPath();
+                ctx.arc(lightA.x, lightA.y, 2.2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function drawSchoolChild(ch) {
+            const isMoving = ch.state === 'boarding';
+            const bob = isMoving ? Math.abs(Math.sin(ch.walkPhase)) * 2.0 : Math.sin(Date.now() * 0.004 + ch.walkPhase) * 0.5;
+            const legSwing = isMoving ? Math.sin(ch.walkPhase) * 2.2 : 0;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(0, 1.5, 5.2, 2.6, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+            ctx.fill();
+
+            ctx.translate(0, -bob);
+
+            // Boots / legs
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-2, -4); ctx.lineTo(-2 + legSwing, 1);
+            ctx.moveTo(2, -4);  ctx.lineTo(2 - legSwing, 1);
+            ctx.stroke();
+
+            // Backpack
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillRect(-5.2, -10.5, 3.2, 5.2);
+
+            // Winter parka
+            ctx.fillStyle = ch.coat;
+            ctx.beginPath();
+            ctx.ellipse(0, -7.8, 4.2, 5.0, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Head
+            ctx.fillStyle = '#fed7aa';
+            ctx.beginPath();
+            ctx.arc(0, -14.2, 3.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Beanie & pom-pom
+            ctx.fillStyle = ch.hat;
+            ctx.beginPath();
+            ctx.arc(0, -15.3, 3.2, Math.PI, 0);
+            ctx.fill();
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.arc(0, -18.8, 1.3, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // =========================================================================
+        // 10. FALLING SNOW & MINI-MAP
+        // =========================================================================
+        function initSnowflakes() {
+            snowflakes = [];
+            for (let i = 0; i < SNOW_CONFIG.count; i++) {
+                snowflakes.push({
+                    x: Math.random() * window.innerWidth,
+                    y: Math.random() * window.innerHeight,
+                    r: 1.2 + Math.random() * 2.4,
+                    vy: (0.7 + Math.random() * 1.4) * SNOW_CONFIG.speed,
+                    vx: (Math.random() - 0.35) * 0.8 * SNOW_CONFIG.speed,
+                    alpha: 0.45 + Math.random() * 0.5
+                });
+            }
+        }
+
+        function updateSnow() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            for (let i = 0; i < snowflakes.length; i++) {
+                const f = snowflakes[i];
+                f.x += f.vx;
+                f.y += f.vy;
+                if (f.y > h + 5) {
+                    f.y = -5;
+                    f.x = Math.random() * w;
+                }
+                if (f.x > w + 5) f.x = -5;
+                if (f.x < -5) f.x = w + 5;
+            }
+        }
+
+        function drawFallingSnow() {
+            if (snowflakes.length === 0) return;
+            ctx.save();
+            for (let i = 0; i < snowflakes.length; i++) {
+                const f = snowflakes[i];
+                ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        function drawMiniMap() {
+            const size = window.innerWidth < 640 ? 116 : 156;
+            const pad = 14;
+            const ox = pad;
+            const oy = window.innerHeight - size - (window.innerWidth < 640 ? 74 : 20);
+            const cell = size / GRID_SIZE;
+
+            ctx.save();
+            // Translucent rounded panel
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(ox - 6, oy - 6, size + 12, size + 12, 14);
+            ctx.fill();
+            ctx.stroke();
+
+            // Roads (snowy vs cleared)
+            for (let x = 0; x < GRID_SIZE; x++) {
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    if (!isRoadTile(x, y)) continue;
+                    const s = roadSnow[x][y];
+                    ctx.fillStyle = s > 0.05 ? '#e2e8f0' : '#334155';
+                    ctx.fillRect(ox + x * cell, oy + y * cell, Math.ceil(cell), Math.ceil(cell));
+                }
+            }
+
+            // Wandering animals
+            animals.forEach(a => {
+                ctx.fillStyle = a.type === 'deer' ? '#fbbf24' : '#fb923c';
+                ctx.beginPath();
+                ctx.arc(ox + (a.x + 0.5) * cell, oy + (a.y + 0.5) * cell, Math.max(2.2, cell * 0.48), 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // School bus marker
+            if (schoolBus) {
+                const bx = ox + (schoolBus.x + 0.5) * cell;
+                const by = oy + (schoolBus.y + 0.5) * cell;
+                ctx.fillStyle = '#facc15';
+                ctx.strokeStyle = '#1e293b';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.arc(bx, by, Math.max(3.6, cell * 0.72), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // Player snowplow marker
+            const px = ox + (plow.x + 0.5) * cell;
+            const py = oy + (plow.y + 0.5) * cell;
+            ctx.fillStyle = '#38bdf8';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(px, py, Math.max(3.4, cell * 0.68), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // =========================================================================
+        // 11. MAIN RENDER & ANIMATION LOOP
+        // =========================================================================
+        function render() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const theme = THEME;
+            const slabOffset = SLAB_DEPTH * camera.zoom;
+            const curbOffset = CURB_DEPTH * camera.zoom;
+
+            // Sky backdrop gradient
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+            bgGrad.addColorStop(0, theme.bgTop);
+            bgGrad.addColorStop(1, theme.bgBottom);
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            const cullPadX = TILE_W * camera.zoom * 2.2;
+            const cullPadY = TILE_H * camera.zoom * 4.5;
+
+            // 1. Draw visible ground & road tiles back-to-front
+            for (let sum = 0; sum <= (GRID_SIZE - 1) * 2; sum++) {
+                const startX = Math.max(0, sum - (GRID_SIZE - 1));
+                const endX = Math.min(GRID_SIZE - 1, sum);
+                for (let x = startX; x <= endX; x++) {
+                    const y = sum - x;
+                    const p = gridToScreen(x, y);
+                    if (p.x < -cullPadX || p.x > w + cullPadX || p.y < -cullPadY || p.y > h + cullPadY) {
+                        continue;
+                    }
+                    drawTile(x, y, theme);
+                }
+            }
+
+            // 2. Collect all 3D props & moving entities for accurate isometric depth sorting
+            const renderables = [];
+
+            // Static props (houses, pine trees, street lamps)
+            for (let i = 0; i < props.length; i++) {
+                const pr = props[i];
+                const p = gridToScreen(pr.x, pr.y);
+                if (p.x < -cullPadX || p.x > w + cullPadX || p.y < -cullPadY || p.y > h + cullPadY) {
+                    continue;
+                }
+                renderables.push({
+                    depth: pr.x + pr.y,
+                    draw: () => {
+                        ctx.save();
+                        ctx.translate(p.x, p.y - slabOffset - curbOffset);
+                        ctx.scale(camera.zoom, camera.zoom);
+                        if (pr.type === 'house') drawHouse(pr, theme);
+                        else if (pr.type === 'tree') drawPineTree(pr);
+                        else if (pr.type === 'lamp') drawStreetLamp(theme);
+                        ctx.restore();
+                    }
+                });
+            }
+
+            // Player snowplow truck
+            const plowScreen = gridToScreen(plow.x, plow.y);
+            renderables.push({
+                depth: plow.x + plow.y,
+                draw: () => {
+                    ctx.save();
+                    ctx.translate(plowScreen.x, plowScreen.y - slabOffset);
+                    ctx.scale(camera.zoom, camera.zoom);
+                    drawSnowPlow(theme.lampGlow);
+                    ctx.restore();
+                }
+            });
+
+            // Wandering deer & cats
+            animals.forEach(a => {
+                const p = gridToScreen(a.x, a.y);
+                if (p.x < -cullPadX || p.x > w + cullPadX || p.y < -cullPadY || p.y > h + cullPadY) return;
+                renderables.push({
+                    depth: a.x + a.y,
+                    draw: () => {
+                        ctx.save();
+                        ctx.translate(p.x, p.y - slabOffset);
+                        ctx.scale(camera.zoom, camera.zoom);
+                        drawAnimal(a);
+                        ctx.restore();
+                    }
+                });
+            });
+
+            // School bus
+            if (schoolBus) {
+                const bp = gridToScreen(schoolBus.x, schoolBus.y);
+                if (bp.x >= -cullPadX && bp.x <= w + cullPadX && bp.y >= -cullPadY && bp.y <= h + cullPadY) {
+                    renderables.push({
+                        depth: schoolBus.x + schoolBus.y,
+                        draw: () => {
+                            ctx.save();
+                            ctx.translate(bp.x, bp.y - slabOffset);
+                            ctx.scale(camera.zoom, camera.zoom);
+                            drawSchoolBus(schoolBus, theme.lampGlow);
+                            ctx.restore();
+                        }
+                    });
+                }
+            }
+
+            // School children waiting or boarding
+            busStops.forEach(st => {
+                st.children.forEach(ch => {
+                    if (ch.state === 'boarded') return;
+                    const cp = gridToScreen(ch.x, ch.y);
+                    if (cp.x < -cullPadX || cp.x > w + cullPadX || cp.y < -cullPadY || cp.y > h + cullPadY) return;
+                    const elev = isRoadTile(Math.round(ch.x), Math.round(ch.y)) ? slabOffset : (slabOffset + curbOffset);
+                    renderables.push({
+                        depth: ch.x + ch.y,
+                        draw: () => {
+                            ctx.save();
+                            ctx.translate(cp.x, cp.y - elev);
+                            ctx.scale(camera.zoom, camera.zoom);
+                            drawSchoolChild(ch);
+                            ctx.restore();
+                        }
+                    });
+                });
+            });
+
+            // 3. Sort and draw all 3D entities
+            renderables.sort((a, b) => a.depth - b.depth);
+            for (let i = 0; i < renderables.length; i++) {
+                renderables[i].draw();
+            }
+
+            // 4. World-anchored snow spray particles
+            for (let i = 0; i < sprayParticles.length; i++) {
+                const sp = sprayParticles[i];
+                const p = gridToScreen(sp.x, sp.y);
+                ctx.fillStyle = `rgba(248, 250, 252, ${Math.max(0, sp.life)})`;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y - slabOffset - sp.z * 36 * camera.zoom, sp.size * camera.zoom, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 5. Falling snow & corner Mini-Map
+            drawFallingSnow();
+            drawMiniMap();
+        }
+
+        function animate(timestamp) {
+            if (!lastFrameTime) lastFrameTime = timestamp;
+            const dt = Math.min(0.1, (timestamp - lastFrameTime) / 1000);
+            lastFrameTime = timestamp;
+
+            if (hasStarted && timerStarted && !isGameOver && !isLevelComplete) {
+                timeRemaining -= dt;
+                if (timeRemaining <= 0) {
+                    timeRemaining = 0;
+                    updateTimerHUD();
+                    triggerGameOver('timeout');
+                } else {
+                    updateTimerHUD();
+                }
+            }
+
+            updatePlow();
+            updateCamera();
+            updateAnimals();
+            updateSchoolBus();
+            updateSpray();
+            updateSnow();
+            render();
+
+            requestAnimationFrame(animate);
+        }
+
+        // =========================================================================
+        // 12. INPUT & UI EVENT LISTENERS
+        // =========================================================================
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            if (hasStarted) {
+                engineAudio.unlock();
+            }
+            keys[e.code] = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+        document.addEventListener('fullscreenchange', resizeCanvas);
+
+        function enterFullscreen() {
+            const el = document.documentElement;
+            const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+            if (req) {
+                try {
+                    const result = req.call(el);
+                    if (result && typeof result.catch === 'function') {
+                        result.catch(() => {});
+                    }
+                } catch (e) {
+                    // Fallback gracefully if fullscreen is blocked by embed/browser policy
+                }
+            }
+        }
+
+        document.getElementById('startGameBtn').addEventListener('click', () => {
+            hasStarted = true;
+            const modal = document.getElementById('startModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            engineAudio.unlock();
+            enterFullscreen();
+            resizeCanvas();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Touch D-Pad controls
+        document.querySelectorAll('.dpad-btn').forEach(btn => {
+            const keyCode = btn.getAttribute('data-key');
+            const setKey = (pressed) => {
+                engineAudio.unlock();
+                keys[keyCode] = pressed;
+                btn.classList.toggle('active', pressed);
+            };
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); setKey(true); }, { passive: false });
+            btn.addEventListener('touchend', (e) => { e.preventDefault(); setKey(false); }, { passive: false });
+            btn.addEventListener('touchcancel', () => setKey(false));
+            btn.addEventListener('mousedown', () => setKey(true));
+            btn.addEventListener('mouseup', () => setKey(false));
+            btn.addEventListener('mouseleave', () => setKey(false));
+        });
+
+        // Bottom control buttons
+        document.getElementById('soundBtn').addEventListener('click', () => {
+            engineAudio.unlock();
+            engineAudio.setMuted(!engineAudio.isMuted);
+            document.getElementById('soundBtn').textContent = engineAudio.isMuted ? '🔇 Sound: Off' : '🔊 Sound: On';
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            engineAudio.unlock();
+            restartLevel();
+        });
+
+        document.getElementById('restartLevelBtn').addEventListener('click', () => {
+            engineAudio.unlock();
+            restartLevel();
+        });
+
+        document.getElementById('nextLevelBtn').addEventListener('click', () => {
+            engineAudio.unlock();
+            nextLevel();
+        });
+
+        // Start cleanly on window load
+        window.onload = function () {
+            initWorld();
+            initAnimals();
+            initSchoolBus();
+            resizeCanvas();
+            updateProgressHUD();
+            updateTimerHUD();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
