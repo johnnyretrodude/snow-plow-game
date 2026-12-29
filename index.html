@@ -1375,13 +1375,29 @@
                     plow.speed *= Math.pow(0.2, dtScale);
                 }
             } else if (Math.hypot(plow.x - trailer.x, plow.y - trailer.y) < 1.38) {
-                // Auto-hitch when close to the trailer
+                // Auto-hitch: keep truck still at its current heading and snap trailer cleanly behind the rear hitch
                 trailer.hitched = true;
+                plow.speed = 0;
+
                 const hitchX = plow.x - Math.cos(plow.angle) * 0.44;
                 const hitchY = plow.y - Math.sin(plow.angle) * 0.44;
-                trailer.angle = Math.atan2(hitchY - trailer.y, hitchX - trailer.x);
-                trailer.x = hitchX - Math.cos(trailer.angle) * trailer.hitchDist;
-                trailer.y = hitchY - Math.sin(trailer.angle) * trailer.hitchDist;
+
+                // Align straight behind the truck (or pick the closest unobstructed angle within the articulation limit)
+                const angleOffsets = [0, 0.25, -0.25, 0.5, -0.5, 0.8, -0.8, 1.05, -1.05];
+                let chosenAngle = plow.angle;
+                for (let i = 0; i < angleOffsets.length; i++) {
+                    const testAngle = plow.angle + angleOffsets[i];
+                    const testX = hitchX - Math.cos(testAngle) * trailer.hitchDist;
+                    const testY = hitchY - Math.sin(testAngle) * trailer.hitchDist;
+                    if (canHaulOccupy(testX, testY, trailer.radius)) {
+                        chosenAngle = testAngle;
+                        break;
+                    }
+                }
+
+                trailer.angle = chosenAngle;
+                trailer.x = hitchX - Math.cos(chosenAngle) * trailer.hitchDist;
+                trailer.y = hitchY - Math.sin(chosenAngle) * trailer.hitchDist;
                 engineAudio.playHitch();
                 showToast('🪵 Trailer Hitched! Haul it to the green Delivery Depot!');
             }
