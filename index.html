@@ -62,6 +62,7 @@
                     <div class="flex items-center gap-2">
                         <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white">Frosty Plow</h1>
                         <span id="levelBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30">Level 1</span>
+                        <span id="difficultyBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Easy</span>
                     </div>
                     <p id="hudSubtitle" class="text-[11px] text-slate-300 mt-0.5">WASD / Arrows • Clear all roads • Watch for animals &amp; bus</p>
                 </div>
@@ -140,7 +141,26 @@
                 </div>
             </div>
 
-            <button id="startGameBtn" class="game-btn mt-6 w-full py-3.5 px-6 rounded-2xl font-extrabold text-base text-slate-950 bg-gradient-to-r from-sky-300 via-cyan-300 to-emerald-300 hover:brightness-110 shadow-xl shadow-sky-500/20">
+            <!-- Difficulty Selector (Adjusts Timer Only) -->
+            <div class="mt-4 text-left">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2 text-center">Select Difficulty (Timer)</div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button type="button" data-difficulty="easy" class="difficulty-btn game-btn rounded-xl py-2 px-2 text-center border border-emerald-400/60 bg-emerald-500/20 text-emerald-200 shadow-md">
+                        <div class="text-xs sm:text-sm font-extrabold">Easy</div>
+                        <div class="text-[10px] opacity-85 mt-0.5">10:00 • Cozy</div>
+                    </button>
+                    <button type="button" data-difficulty="medium" class="difficulty-btn game-btn rounded-xl py-2 px-2 text-center border border-slate-700/80 bg-slate-900/60 text-slate-300 hover:bg-slate-800/80">
+                        <div class="text-xs sm:text-sm font-extrabold">Medium</div>
+                        <div class="text-[10px] opacity-85 mt-0.5">07:30 • Steady</div>
+                    </button>
+                    <button type="button" data-difficulty="hard" class="difficulty-btn game-btn rounded-xl py-2 px-2 text-center border border-slate-700/80 bg-slate-900/60 text-slate-300 hover:bg-slate-800/80">
+                        <div class="text-xs sm:text-sm font-extrabold">Hard</div>
+                        <div class="text-[10px] opacity-85 mt-0.5">05:30 • Brisk</div>
+                    </button>
+                </div>
+            </div>
+
+            <button id="startGameBtn" class="game-btn mt-5 w-full py-3.5 px-6 rounded-2xl font-extrabold text-base text-slate-950 bg-gradient-to-r from-sky-300 via-cyan-300 to-emerald-300 hover:brightness-110 shadow-xl shadow-sky-500/20">
                 Start Game (Fullscreen &amp; Audio)
             </button>
         </div>
@@ -750,6 +770,34 @@
         // =========================================================================
         // 4. GAME STATE, LEVEL PROGRESSION & HUD
         // =========================================================================
+        const DIFFICULTY_SETTINGS = {
+            easy: {
+                label: 'Easy',
+                base: 600,
+                step: 25,
+                min: 360,
+                badgeClass: 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30',
+                activeBtnClass: 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200 shadow-md'
+            },
+            medium: {
+                label: 'Medium',
+                base: 450,
+                step: 20,
+                min: 270,
+                badgeClass: 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30',
+                activeBtnClass: 'border-amber-400/70 bg-amber-500/20 text-amber-200 shadow-md'
+            },
+            hard: {
+                label: 'Hard',
+                base: 330,
+                step: 15,
+                min: 210,
+                badgeClass: 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-400/30',
+                activeBtnClass: 'border-rose-400/70 bg-rose-500/20 text-rose-200 shadow-md'
+            }
+        };
+
+        let currentDifficulty = 'easy';
         let currentLevel = 1;
         let hasStarted = false;
         let isGameOver = false;
@@ -781,8 +829,33 @@
         };
 
         function getLevelDuration(lvl) {
-            // Cozy, relaxed time budget for continuous snow clearing (10:00 on Level 1, floor of 06:00)
-            return Math.max(360, 600 - (lvl - 1) * 25);
+            const cfg = DIFFICULTY_SETTINGS[currentDifficulty] || DIFFICULTY_SETTINGS.easy;
+            return Math.max(cfg.min, cfg.base - (lvl - 1) * cfg.step);
+        }
+
+        function setDifficulty(diff) {
+            if (!DIFFICULTY_SETTINGS[diff]) return;
+            currentDifficulty = diff;
+            const cfg = DIFFICULTY_SETTINGS[diff];
+
+            const badge = document.getElementById('difficultyBadge');
+            if (badge) {
+                badge.textContent = cfg.label;
+                badge.className = cfg.badgeClass;
+            }
+
+            document.querySelectorAll('.difficulty-btn').forEach(btn => {
+                const isSelected = btn.getAttribute('data-difficulty') === diff;
+                const baseCls = 'difficulty-btn game-btn rounded-xl py-2 px-2 text-center border ';
+                btn.className = baseCls + (isSelected
+                    ? cfg.activeBtnClass
+                    : 'border-slate-700/80 bg-slate-900/60 text-slate-300 hover:bg-slate-800/80');
+            });
+
+            if (!timerStarted) {
+                timeRemaining = getLevelDuration(currentLevel);
+                updateTimerHUD();
+            }
         }
 
         function formatTime(sec) {
@@ -857,8 +930,9 @@
             plow.speed = 0;
             engineAudio.playLevelComplete();
 
+            const cfg = DIFFICULTY_SETTINGS[currentDifficulty] || DIFFICULTY_SETTINGS.easy;
             const used = Math.max(1, Math.round(getLevelDuration(currentLevel) - timeRemaining));
-            document.getElementById('levelCompleteStats').textContent = `All neighborhood streets cleared in ${formatTime(used)} with ${formatTime(timeRemaining)} to spare!`;
+            document.getElementById('levelCompleteStats').textContent = `All neighborhood streets cleared on ${cfg.label} in ${formatTime(used)} with ${formatTime(timeRemaining)} to spare!`;
 
             const modal = document.getElementById('levelCompleteModal');
             modal.classList.remove('hidden');
@@ -2910,10 +2984,17 @@
             };
             btn.addEventListener('touchstart', (e) => { e.preventDefault(); setKey(true); }, { passive: false });
             btn.addEventListener('touchend', (e) => { e.preventDefault(); setKey(false); }, { passive: false });
-            btn.addEventListener('touchcancel', () => setKey(false));
+            btn.addEventListener('touchcancel', (e) => { e.preventDefault(); setKey(false); }, { passive: false });
             btn.addEventListener('mousedown', () => setKey(true));
             btn.addEventListener('mouseup', () => setKey(false));
             btn.addEventListener('mouseleave', () => setKey(false));
+        });
+
+        // Difficulty Selector Buttons
+        document.querySelectorAll('.difficulty-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                setDifficulty(btn.getAttribute('data-difficulty'));
+            });
         });
 
         // Startup Splash Screen Button (Audio + Fullscreen)
@@ -2953,6 +3034,7 @@
         window.onload = function () {
             initTownProps();
             initSnowflakes();
+            setDifficulty('easy');
             restartLevel();
             resizeCanvas();
             requestAnimationFrame(gameLoop);
